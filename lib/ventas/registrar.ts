@@ -285,6 +285,7 @@ export async function registrarVenta(
       unidadVenta: true,
       precioMinorista: true,
       precioMayorista: true,
+      costoActual: true,
       activo: true,
     },
   });
@@ -401,6 +402,8 @@ export async function registrarVenta(
       cantidad: cantidad.cantidad,
       precioUnitario,
       subtotal: calcularSubtotal(cantidad.cantidad, precioUnitario),
+      // Costo del momento: fija el margen de la venta (reportes).
+      costoUnitario: producto.costoActual,
     };
   });
 
@@ -496,6 +499,7 @@ export async function registrarVenta(
               cantidad: linea.cantidad,
               precioUnitario: linea.precioUnitario,
               subtotal: linea.subtotal,
+              costoUnitario: linea.costoUnitario,
             })),
           },
         },

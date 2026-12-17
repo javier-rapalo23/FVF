@@ -9,6 +9,8 @@ import {
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+import { diaDelNegocio, inicioYFinDelDia, sumarDias } from "../lib/fecha";
+
 const prisma = new PrismaClient();
 
 /** Contraseña de prueba para los dos usuarios del seed (documentada en el README). */
@@ -138,6 +140,19 @@ async function main() {
       precioMayorista: "40.00",
       fechaVencimiento: new Date("2026-01-15T00:00:00.000Z"),
       cantidadStock: "10.000",
+    },
+    {
+      // Sin compras: no tiene costo. Sirve para ver las ventas "sin costo" en reportes.
+      idInterno: 1006,
+      codigoBarras: null,
+      nombre: "Cilantro (manojo)",
+      categoriaId: categoriaPorNombre.get("Verduras")!,
+      proveedorId: null,
+      unidadVenta: UnidadVenta.UNIDAD,
+      precioMinorista: "5.00",
+      precioMayorista: "4.00",
+      fechaVencimiento: null,
+      cantidadStock: "30.000",
     },
   ];
 
@@ -446,6 +461,111 @@ async function main() {
         anulado: anulacion !== null,
         ...(anulacion ? { anulacion: { create: { usuarioId: admin.id, motivo: anulacion } } } : {}),
       },
+    });
+  }
+
+  // ---------------------------------------------------------------- Ventas
+  // Ventas de los últimos 12 días en dos sucursales, para el tablero de
+  // reportes: varios métodos y canales, una al fiado, una anulada y líneas sin
+  // costo (cilantro). No tocan el stock, igual que las compras de arriba.
+  const sucursalNorte =
+    (await prisma.sucursal.findFirst({ where: { nombre: "Sucursal Norte" } })) ??
+    (await prisma.sucursal.create({ data: { nombre: "Sucursal Norte", direccion: "Col. Kennedy" } }));
+  const productosVenta = new Map(
+    (
+      await prisma.producto.findMany({
+        where: { idInterno: { in: [1001, 1002, 1003, 1004, 1005, 1006] } },
+        select: { id: true, idInterno: true, precioMinorista: true, precioMayorista: true, costoActual: true },
+      })
+    ).map((p) => [p.idInterno, p]),
+  );
+  const comedor = await prisma.cliente.findFirst({ where: { nombre: "Comedor Doña Ana" } });
+  const maria = await prisma.cliente.findFirst({ where: { nombre: "María González" } });
+
+  /**
+   * `hora` local de hace `dias` días del negocio (no de UTC: de noche en
+   * Tegucigalpa ya es el día siguiente en UTC). Nunca en el futuro: una venta
+   * de hoy a una hora que todavía no llegó queda de hace 10 minutos.
+   */
+  const horaHace = (dias: number, hora: number) => {
+    const { inicio } = inicioYFinDelDia(sumarDias(diaDelNegocio(), -dias));
+    const instante = new Date(inicio.getTime() + hora * 3_600_000);
+    return instante.getTime() > Date.now() ? new Date(Date.now() - 600_000) : instante;
+  };
+
+  type VentaSeed = {
+    n: number;
+    dias: number;
+    hora: number;
+    sucursalId: number;
+    canal: "LOCAL" | "PEDIDO";
+    metodoPago: "EFECTIVO" | "TRANSFERENCIA" | "TARJETA" | "FIADO";
+    cliente?: { id: number; tipo: TipoCliente } | null;
+    lineas: [idInterno: number, cantidad: string][];
+    anulada?: string;
+  };
+  const ventas: VentaSeed[] = [
+    { n: 1, dias: 11, hora: 9, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1001, "3.500"], [1006, "2"]] },
+    { n: 2, dias: 10, hora: 10, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "TARJETA", lineas: [[1003, "4"], [1005, "2"]] },
+    { n: 3, dias: 9, hora: 16, sucursalId: sucursalNorte.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1002, "5.000"], [1004, "6"]] },
+    { n: 4, dias: 8, hora: 11, sucursalId: sucursal.id, canal: "PEDIDO", metodoPago: "FIADO", cliente: comedor, lineas: [[1001, "10.000"], [1002, "8.000"], [1006, "10"]] },
+    { n: 5, dias: 7, hora: 13, sucursalId: sucursalNorte.id, canal: "LOCAL", metodoPago: "TRANSFERENCIA", lineas: [[1003, "6"]] },
+    { n: 6, dias: 6, hora: 8, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1004, "4"], [1001, "2.250"]] },
+    { n: 7, dias: 5, hora: 17, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1005, "3"]], anulada: "Cliente devolvió el producto" },
+    { n: 8, dias: 4, hora: 12, sucursalId: sucursalNorte.id, canal: "PEDIDO", metodoPago: "TRANSFERENCIA", cliente: maria, lineas: [[1001, "4.000"], [1003, "2"], [1006, "3"]] },
+    { n: 9, dias: 3, hora: 15, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "TARJETA", lineas: [[1002, "6.500"], [1005, "1"]] },
+    { n: 10, dias: 2, hora: 10, sucursalId: sucursalNorte.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1004, "8"], [1006, "4"]] },
+    { n: 11, dias: 1, hora: 18, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1001, "5.000"], [1003, "3"]] },
+    // Última hora del día local: tiene que contar en ayer, no en hoy.
+    { n: 12, dias: 1, hora: 23, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "TRANSFERENCIA", lineas: [[1002, "2.000"]] },
+    { n: 13, dias: 0, hora: 9, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1001, "1.500"], [1004, "2"], [1006, "1"]] },
+  ];
+
+  for (const v of ventas) {
+    const claveIdempotencia = `00000000-0000-4000-8000-${String(200 + v.n).padStart(12, "0")}`;
+    if (await prisma.venta.findUnique({ where: { claveIdempotencia }, select: { id: true } })) continue;
+
+    const mayorista = v.cliente?.tipo === TipoCliente.MAYORISTA;
+    const detalles = v.lineas.map(([idInterno, cantidad]) => {
+      const p = productosVenta.get(idInterno)!;
+      const precio = mayorista ? p.precioMayorista : p.precioMinorista;
+      return {
+        productoId: p.id,
+        cantidad,
+        precioUnitario: precio,
+        subtotal: (Number(cantidad) * Number(precio)).toFixed(2),
+        costoUnitario: p.costoActual,
+      };
+    });
+    const total = detalles.reduce((suma, d) => suma + Number(d.subtotal), 0).toFixed(2);
+    const fecha = horaHace(v.dias, v.hora);
+
+    await prisma.$transaction(async (tx) => {
+      const venta = await tx.venta.create({
+        data: {
+          claveIdempotencia,
+          fecha,
+          creadoEn: fecha,
+          clienteId: v.cliente?.id ?? null,
+          usuarioId: admin.id,
+          sucursalId: v.sucursalId,
+          canal: v.canal,
+          metodoPago: v.metodoPago,
+          total,
+          anulada: Boolean(v.anulada),
+          detalles: { create: detalles },
+        },
+      });
+      if (v.metodoPago === "FIADO" && v.cliente) {
+        await tx.movimientoCuenta.create({
+          data: { clienteId: v.cliente.id, ventaId: venta.id, tipo: "CARGO", monto: total, fecha },
+        });
+      }
+      if (v.anulada) {
+        await tx.anulacionVenta.create({
+          data: { ventaId: venta.id, usuarioId: admin.id, motivo: v.anulada, reingresaStock: false },
+        });
+      }
     });
   }
 
