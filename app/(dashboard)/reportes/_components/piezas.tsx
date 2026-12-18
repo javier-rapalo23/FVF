@@ -32,14 +32,35 @@ export function parte(valor: Prisma.Decimal, total: Prisma.Decimal): number {
 }
 
 const FECHA_CORTA = new Intl.DateTimeFormat("es-HN", { timeZone: "UTC", day: "numeric", month: "short" });
+const FECHA_CORTA_CON_ANIO = new Intl.DateTimeFormat("es-HN", {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 
-/** "3 dic", a partir de un día `YYYY-MM-DD`. */
+const mediodia = (dia: string) => new Date(`${dia}T12:00:00.000Z`);
+
+/** "3 dic", a partir de un día `YYYY-MM-DD`. Sin año: para ejes y rangos que ya lo dicen. */
 export function diaCorto(dia: string): string {
-  return FECHA_CORTA.format(new Date(`${dia}T12:00:00.000Z`));
+  return FECHA_CORTA.format(mediodia(dia));
 }
 
-export function textoPeriodo({ desde, hasta }: { desde: string; hasta: string }): string {
-  return desde === hasta ? diaCorto(desde) : `${diaCorto(desde)} – ${diaCorto(hasta)}`;
+/** "3 dic" si es del año en curso; "3 dic 2025" si no, para que una fecha vieja no se confunda. */
+export function fechaCorta(dia: string, hoy: string = diaDelNegocio()): string {
+  return dia.slice(0, 4) === hoy.slice(0, 4) ? diaCorto(dia) : FECHA_CORTA_CON_ANIO.format(mediodia(dia));
+}
+
+/**
+ * "1 dic – 18 dic". Fuera del año en curso lleva el año: una vez al final si
+ * las dos fechas son del mismo año, y en cada una si no.
+ */
+export function textoPeriodo({ desde, hasta }: { desde: string; hasta: string }, hoy: string = diaDelNegocio()): string {
+  if (desde === hasta) return fechaCorta(desde, hoy);
+  if (desde.slice(0, 4) !== hasta.slice(0, 4)) {
+    return `${FECHA_CORTA_CON_ANIO.format(mediodia(desde))} – ${FECHA_CORTA_CON_ANIO.format(mediodia(hasta))}`;
+  }
+  return `${diaCorto(desde)} – ${fechaCorta(hasta, hoy)}`;
 }
 
 /**

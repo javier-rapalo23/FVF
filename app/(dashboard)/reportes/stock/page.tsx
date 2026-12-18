@@ -21,7 +21,7 @@ import {
 
 import {
   Bloque,
-  diaCorto,
+  fechaCorta,
   FiltrosPeriodo,
   Indicador,
   PESTANAS_REPORTES,
@@ -206,7 +206,7 @@ export default async function ReporteStockPage({ searchParams }: { searchParams:
                     {f.valor ? formatoMoneda(f.valor) : <span className="text-alerta-tinta">sin costo</span>}
                   </Celda>
                   <Celda derecha ocultaMovil className="whitespace-nowrap text-tinta-media">
-                    {f.ultimaVenta ? diaCorto(diaDelNegocio(f.ultimaVenta)) : "Nunca"}
+                    {f.ultimaVenta ? fechaCorta(diaDelNegocio(f.ultimaVenta)) : "Nunca"}
                   </Celda>
                 </Fila>
               ))}

@@ -10,7 +10,7 @@ import { formatoMoneda } from "@/lib/formato";
 import { prisma } from "@/lib/prisma";
 import { reporteDeCuentas, type ReporteCuentas, type TipoCuenta } from "@/lib/reportes/cuentas";
 
-import { Bloque, diaCorto, PESTANAS_REPORTES, PORCENTAJE, parte } from "../_components/piezas";
+import { Bloque, fechaCorta, PESTANAS_REPORTES, PORCENTAJE, parte } from "../_components/piezas";
 
 export const metadata: Metadata = { title: "Cuentas por cobrar y por pagar | Inversiones Ferrera" };
 
@@ -143,7 +143,7 @@ function TablaCuentas({ tipo, reporte }: { tipo: TipoCuenta; reporte: ReporteCue
               <CeldaTramo valor={f.hasta60} />
               <CeldaTramo valor={f.mas60} tono="text-peligro-tinta" />
               <Celda derecha ocultaMovil className="whitespace-nowrap text-tinta-media">
-                {f.ultimoPago ? diaCorto(diaDelNegocio(f.ultimoPago)) : "Nunca"}
+                {f.ultimoPago ? fechaCorta(diaDelNegocio(f.ultimoPago)) : "Nunca"}
               </Celda>
               <Celda derecha className="whitespace-nowrap">
                 <Antiguedad dias={f.diasMasVieja} />
