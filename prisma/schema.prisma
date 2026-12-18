@@ -280,6 +280,9 @@ model DetalleVenta {
   cantidad       Decimal  @db.Decimal(10, 3)
   precioUnitario Decimal  @db.Decimal(10, 2)
   subtotal       Decimal  @db.Decimal(10, 2)
+  /// Costo unitario del producto al vender (`Producto.costoActual`). Nulo = sin
+  /// costo registrado. Fija el margen aunque después cambie el costo.
+  costoUnitario  Decimal? @db.Decimal(10, 2)
 
   /// Historial de movimientos por producto (kardex).
   @@index([productoId])

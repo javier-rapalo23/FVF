@@ -2,7 +2,7 @@
 
 Sistema de punto de venta y gestión para verdulería / minimarket: venta minorista y mayorista, cuentas corrientes (fiado) con clientes, cuentas por pagar con proveedores y un modelo de datos preparado para múltiples sucursales.
 
-> **Estado**: base técnica, datos maestros y caja/ventas completa (Etapa 1 online y Etapa 2 sin conexión). Están armados el stack, el esquema de datos, la autenticación con roles, el routing con permisos, el ABM de categorías, productos, clientes, proveedores y usuarios, y la caja: venta de local y pedido con escaneo, cobro en efectivo, transferencia, tarjeta o fiado, descuento de stock, comprobante imprimible, ventas del día, anulación y venta sin conexión con sincronización automática. Compras (Etapa 1): registro de compras de contado o a crédito que suben el stock, último costo por producto, saldo por pagar a proveedores y anulación. Inventario (Etapa 2): stock valorizado por sucursal con alertas de stock bajo, negativo y vencido, conteo físico (uno a uno o en lote), merma con motivo, stock mínimo por producto e historial de movimientos (kardex). Cierre de caja (Etapa 1): arqueo del efectivo por sucursal con conteo de billetes y monedas, conteo a ciegas para el empleado, fondo para el turno siguiente, bloqueo con ventas sin sincronizar y revisión del administrador. Gastos (Etapa 1): registro por concepto y medio de pago, el empleado registra los pagados con el efectivo de su caja, corrección y anulación del administrador, y los gastos de caja se descuentan del esperado en el cierre. Gastos (Etapa 2): resumen mensual por categoría, concepto y sucursal comparado con el mes anterior, gastos fijos con aviso de los pendientes y atrasados del mes, y exportación del listado a CSV. Cuentas (abonos, pagos a proveedores) y reportes todavía no están.
+> **Estado**: base técnica, datos maestros y caja/ventas completa (Etapa 1 online y Etapa 2 sin conexión). Están armados el stack, el esquema de datos, la autenticación con roles, el routing con permisos, el ABM de categorías, productos, clientes, proveedores y usuarios, y la caja: venta de local y pedido con escaneo, cobro en efectivo, transferencia, tarjeta o fiado, descuento de stock, comprobante imprimible, ventas del día, anulación y venta sin conexión con sincronización automática. Compras (Etapa 1): registro de compras de contado o a crédito que suben el stock, último costo por producto, saldo por pagar a proveedores y anulación. Inventario (Etapa 2): stock valorizado por sucursal con alertas de stock bajo, negativo y vencido, conteo físico (uno a uno o en lote), merma con motivo, stock mínimo por producto e historial de movimientos (kardex). Cierre de caja (Etapa 1): arqueo del efectivo por sucursal con conteo de billetes y monedas, conteo a ciegas para el empleado, fondo para el turno siguiente, bloqueo con ventas sin sincronizar y revisión del administrador. Gastos (Etapa 1): registro por concepto y medio de pago, el empleado registra los pagados con el efectivo de su caja, corrección y anulación del administrador, y los gastos de caja se descuentan del esperado en el cierre. Gastos (Etapa 2): resumen mensual por categoría, concepto y sucursal comparado con el mes anterior, gastos fijos con aviso de los pendientes y atrasados del mes, y exportación del listado a CSV. Cuentas (Etapa 2): abonos de clientes desde la caja o la ficha, pagos a proveedores, estado de cuenta con saldo acumulado, anulación de abonos y pagos, e integración con el cierre de caja. Reportes (Etapas 1 y 2, solo administrador): tablero de ventas comparado con el período anterior (por día, método de pago, canal y sucursal), ventas y márgenes por producto y categoría con exportación a CSV, valor del inventario, stock bajo, productos sin movimiento y mermas, cuentas por cobrar y por pagar con antigüedad de la deuda, y resultado de gestión del mes.
 
 ---
 
@@ -136,12 +136,14 @@ app/
     gastos/                ambos roles: el empleado registra gastos de caja de su sucursal;
                            resumen/, fijos/, conceptos/, [id]/editar y la anulación son solo
                            del ADMINISTRADOR
-    reportes/              solo ADMINISTRADOR
+    reportes/              solo ADMINISTRADOR: tablero (resumen), productos/, stock/, cuentas/ y
+                           resultado/; filtros en la URL, gráficos con CSS propio
     usuarios/              solo ADMINISTRADOR
     layout.tsx             valida sesión + navegación según rol
   api/auth/[...nextauth]/  handlers de Auth.js
   api/sesion/cerrar/       cierra una sesión desactualizada respecto de la base
   api/gastos/exportar/     CSV del listado de gastos con el filtro actual (valida la sesión)
+  api/reportes/productos/exportar/  CSV de ventas y márgenes por producto (solo ADMINISTRADOR)
   page.tsx                 redirige al módulo por defecto según el rol
 components/ui/             primitivas de interfaz (botón, campo, tabla, filtros, formulario…)
 lib/
@@ -151,8 +153,11 @@ lib/
   inventario/              ajustes de stock, listado valorizado, kardex y avisos de ventas offline
   cierres/                 cálculo, registro y revisión de cierres de caja
   csv.ts                   CSV para Excel en español (separador `;` y BOM UTF-8)
+  cuentas/                 abonos de clientes, pagos a proveedores, anulación y estado de cuenta
   gastos/                  registro, anulación, conceptos, gastos fijos y resumen
-                           (`resumen.ts` es la cuenta que va a usar Reportes)
+                           (`resumen.ts` es la misma cuenta que usa el resultado de Reportes)
+  reportes/                período y comparación, ventas, productos, stock, cuentas (antigüedad)
+                           y resultado del mes; todo se agrega en la base
   sucursal.ts              sucursal que muestra una pantalla de gestión
   ventas/                  registro, anulación, catálogo y saldo de clientes
   auth.ts                  Auth.js con el provider de credenciales (Node)
@@ -165,7 +170,7 @@ lib/
 prisma/
   schema.prisma            modelo de datos completo
   seed.ts                  datos de prueba
-  migrations/              migración inicial
+  migrations/              migraciones (`npm run db:deploy` las aplica)
 types/
   next-auth.d.ts           tipos de sesión/JWT extendidos con rol y sucursalId
 middleware.ts              protección de rutas y chequeo de rol
@@ -181,7 +186,7 @@ El schema completo está en [prisma/schema.prisma](prisma/schema.prisma). Entida
 - **Personas**: `Usuario` (con rol y sucursal), `Cliente` (minorista/mayorista; `fiadoHabilitado` define si puede comprar fiado y `limiteCredito` el tope, vacío = sin tope).
 - **Operaciones**: `Venta` / `DetalleVenta`, `Compra` / `DetalleCompra`, `CierreCaja`, `Gasto` / `GastoFijo`.
 - **Cuentas**: `MovimientoCuenta` (fiado de clientes) y `MovimientoProveedor` (cuentas por pagar: `CARGO` por compra a crédito, `PAGO`, y `ANULACION` al anular una compra a crédito).
-- **Costo**: `Producto.costoActual` es el costo unitario de la última compra (ISV incluido); `DetalleCompra` guarda la foto de cada compra.
+- **Costo**: `Producto.costoActual` es el costo unitario de la última compra (ISV incluido); `DetalleCompra` guarda la foto de cada compra. `DetalleVenta.costoUnitario` guarda el costo del producto al vender (nulo si nunca se compró), así el margen de una venta no cambia cuando cambia el costo.
 - **Inventario**: `AjusteStock` registra cada conteo (`CONTEO`, fija la cantidad real) y cada merma (`MERMA`, resta lo perdido) con el stock anterior y el resultante. `Producto.stockMinimo` dispara la alerta de stock bajo. No hay tabla de movimientos: el kardex se arma uniendo ventas, anulaciones, compras y ajustes, y su saldo se calcula hacia atrás desde la fila de `Stock`.
 - **Cierre de caja**: `CierreCaja` guarda el arqueo (fondo inicial, ventas por medio de pago, devoluciones, esperado, contado, diferencia, fondo siguiente y el detalle de billetes y monedas). Cada cierre se queda con las ventas y anulaciones de la sucursal que todavía no tenían cierre (`Venta.cierreCajaId`, `AnulacionVenta.cierreCajaId`), así ninguna se pierde ni se cuenta dos veces aunque se registre en el mismo instante. Los cierres de una sucursal forman una cadena (`cierreAnteriorId`, único).
 
@@ -194,6 +199,8 @@ Los importes usan `Decimal(10,2)` y las cantidades `Decimal(10,3)`, para poder v
 **Base de datos (Railway)**: crear un Postgres, copiar la connection string a `DATABASE_URL` y aplicar el esquema con `npm run db:deploy`.
 
 **App (Vercel)**: importar el repo y cargar `DATABASE_URL`, `NEXTAUTH_URL` (el dominio de Vercel) y `NEXTAUTH_SECRET` en las variables del proyecto. El script `build` ya corre `prisma generate` antes de compilar, que es lo que Vercel necesita por el cacheo de dependencias.
+
+**Migraciones**: Vercel no migra la base. Antes de mergear un PR que trae una migración, hay que aplicarla en producción con `npm run db:deploy`; si no, el código nuevo corre contra columnas que todavía no existen.
 
 ---
 
@@ -214,4 +221,4 @@ El service worker solo se registra en producción. Para probarlo en local: `npm 
 
 ## Próximos pasos
 
-El módulo de [Especificacion_Compras_Stock.md](Especificacion_Compras_Stock.md) está completo (compras e inventario). [Especificacion_Gastos.md](Especificacion_Gastos.md) también: registro de gastos por concepto, anulación, gastos de caja descontados en el cierre, resumen mensual, gastos fijos y exportación a CSV. Sigue la Etapa 2 de [Especificacion_Cierre_Cuentas.md](Especificacion_Cierre_Cuentas.md): abonos de clientes y pagos a proveedores, integrados al cierre. Después, reportes.
+El módulo de [Especificacion_Compras_Stock.md](Especificacion_Compras_Stock.md) está completo (compras e inventario). [Especificacion_Gastos.md](Especificacion_Gastos.md) también: registro de gastos por concepto, anulación, gastos de caja descontados en el cierre, resumen mensual, gastos fijos y exportación a CSV. Lo mismo [Especificacion_Cierre_Cuentas.md](Especificacion_Cierre_Cuentas.md) (cierre de caja, abonos y pagos a proveedores) y [Especificacion_Reportes.md](Especificacion_Reportes.md) (ventas, márgenes, stock, cuentas y resultado). Queda pendiente abrir en Excel el CSV de ventas por producto, para confirmar que las tildes se ven bien (único criterio de Reportes sin marcar).
