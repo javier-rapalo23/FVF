@@ -19,6 +19,9 @@ import type { Barra } from "@/lib/reportes/ventas";
 export const PESTANAS_REPORTES = [
   { href: "/reportes", label: "Resumen" },
   { href: "/reportes/productos", label: "Productos" },
+  { href: "/reportes/stock", label: "Stock" },
+  { href: "/reportes/cuentas", label: "Cuentas" },
+  { href: "/reportes/resultado", label: "Resultado" },
 ] as const;
 
 export const PORCENTAJE = new Intl.NumberFormat("es-HN", { maximumFractionDigits: 1 });
@@ -166,20 +169,25 @@ export function Bloque({
   );
 }
 
-/** Variación porcentual contra el período anterior. Subir es bueno en ventas y margen. */
+/**
+ * Variación porcentual contra el período anterior. Subir es bueno en ventas y
+ * margen; en costos, mermas y gastos (`subirEsMalo`) es al revés.
+ */
 export function Variacion({
   actual,
   anterior,
+  subirEsMalo = false,
 }: {
   actual: Prisma.Decimal;
   anterior: Prisma.Decimal;
+  subirEsMalo?: boolean;
 }) {
   const { porcentaje } = variacion(actual, anterior);
   if (porcentaje === null) return <span className="text-tinta-suave">—</span>;
   if (porcentaje.isZero()) return <span className="text-tinta-suave">Sin cambio</span>;
   const sube = porcentaje.gt(0);
   return (
-    <span className={sube ? "text-exito-tinta" : "text-peligro-tinta"}>
+    <span className={sube !== subirEsMalo ? "text-exito-tinta" : "text-peligro-tinta"}>
       {sube ? "▲ +" : "▼ "}
       {PORCENTAJE.format(porcentaje.toNumber())} %
     </span>
@@ -193,6 +201,7 @@ export function Indicador({
   detalle,
   actual,
   anterior,
+  subirEsMalo,
 }: {
   titulo: string;
   valor: string;
@@ -200,6 +209,7 @@ export function Indicador({
   /** Para la variación; sin ellos no se muestra. */
   actual?: Prisma.Decimal;
   anterior?: Prisma.Decimal;
+  subirEsMalo?: boolean;
 }) {
   return (
     <Tarjeta className="px-4 py-3.5">
@@ -209,7 +219,7 @@ export function Indicador({
         <span className="text-tinta-suave">{detalle}</span>
         {actual && anterior ? (
           <span className="cifras whitespace-nowrap">
-            <Variacion actual={actual} anterior={anterior} />
+            <Variacion actual={actual} anterior={anterior} subirEsMalo={subirEsMalo} />
           </span>
         ) : null}
       </div>

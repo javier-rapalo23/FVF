@@ -2,7 +2,7 @@
 
 Especificación de los reportes del administrador: ventas, márgenes, stock, cuentas y resultado del período. Hoy `/reportes` es un placeholder, y es la pantalla a la que entra el administrador al iniciar sesión. Este módulo solo lee datos que ya existen, salvo un cambio: guardar el costo de cada línea de venta, que hoy no se guarda y sin el cual no se pueden calcular márgenes confiables.
 
-> Etapa 1 implementada. Las decisiones de la sección 9 se tomaron por defecto.
+> Etapas 1 y 2 implementadas. Las decisiones de la sección 9 se tomaron por defecto.
 
 ---
 
@@ -183,11 +183,11 @@ Por mes (por defecto, el mes en curso), con la columna del mes anterior y la var
 
 **Etapa 2**
 
-- [ ] El valor del inventario coincide con Σ stock × costo de los productos con costo.
-- [ ] El total por cobrar coincide con la suma de saldos de clientes; el total por pagar, con la de proveedores.
-- [ ] La antigüedad suma el saldo de cada cliente y proveedor.
-- [ ] Los gastos del resultado coinciden con el resumen de gastos del mismo mes.
-- [ ] Typecheck y lint sin errores.
+- [x] El valor del inventario coincide con Σ stock × costo de los productos con costo.
+- [x] El total por cobrar coincide con la suma de saldos de clientes; el total por pagar, con la de proveedores.
+- [x] La antigüedad suma el saldo de cada cliente y proveedor.
+- [x] Los gastos del resultado coinciden con el resumen de gastos del mismo mes.
+- [x] Typecheck y lint sin errores.
 
 ---
 
@@ -216,3 +216,11 @@ Por mes (por defecto, el mes en curso), con la columna del mes anterior y la var
 | Mermas en el resultado | Valuadas al costo actual | Guardar el costo en `AjusteStock` al registrar la merma |
 | Antigüedad de cuentas | Los pagos cancelan los cargos más viejos | Solo saldo y fecha del último movimiento |
 | Gráficos | SVG/CSS propios | Una librería de gráficos |
+| Stock que se valoriza | Solo el positivo, con los productos inactivos que aún tienen stock (igual que `/inventario`) | Restar el stock negativo |
+| Valor a precio de venta | Solo de los productos con costo, para compararlo con el valor al costo; los sin costo, aparte | Sumarlos todos |
+| Stock bajo y sin movimiento | Por producto y sucursal; sin fila de stock = 0 | Sumar todas las sucursales |
+| Anulación de un fiado o compra a crédito | Cancela el cargo de su misma venta o compra, no el más viejo | Tratarla como un abono más |
+| Cuentas | Estado de hoy, sin filtro de período ni sucursal (las cuentas son de la empresa) | Antigüedad a una fecha |
+| Comparación del resultado | Contra el mes anterior entero, igual que el resumen de gastos | Mismos días del mes anterior |
+| Resultado de una sucursal | Sin los gastos generales (sin sucursal), con un aviso de cuánto son | Prorratearlos entre sucursales |
+| Ventas sin costo en el resultado | Se restan en una línea propia antes del costo de ventas | Mostrarlas solo en una nota |

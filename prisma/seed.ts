@@ -295,6 +295,16 @@ async function main() {
         { idInterno: 1004, cantidad: "40.000", costo: "9.50" },
       ],
     },
+    {
+      // A crédito y vieja: el pago parcial de abajo la cancela primero, y lo
+      // que queda cae en el tramo de 31 a 60 días del reporte de cuentas.
+      claveIdempotencia: "00000000-0000-4000-8000-000000000003",
+      proveedorId: proveedorCredito.id,
+      condicionPago: CondicionPago.CREDITO,
+      numeroFactura: "SJ-0391",
+      fecha: mediodiaHace(50),
+      lineas: [{ idInterno: 1002, cantidad: "80.000", costo: "7.00" }],
+    },
   ];
 
   for (const compra of compras) {
@@ -481,6 +491,7 @@ async function main() {
   );
   const comedor = await prisma.cliente.findFirst({ where: { nombre: "Comedor Doña Ana" } });
   const maria = await prisma.cliente.findFirst({ where: { nombre: "María González" } });
+  const elCentro = await prisma.cliente.findFirst({ where: { nombre: "Supermercado El Centro" } });
 
   /**
    * `hora` local de hace `dias` días del negocio (no de UTC: de noche en
@@ -519,6 +530,12 @@ async function main() {
     // Última hora del día local: tiene que contar en ayer, no en hoy.
     { n: 12, dias: 1, hora: 23, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "TRANSFERENCIA", lineas: [[1002, "2.000"]] },
     { n: 13, dias: 0, hora: 9, sucursalId: sucursal.id, canal: "LOCAL", metodoPago: "EFECTIVO", lineas: [[1001, "1.500"], [1004, "2"], [1006, "1"]] },
+    // Fiado de hace más de 60 y de 31 a 60 días, para la antigüedad de cuentas por cobrar.
+    { n: 14, dias: 75, hora: 10, sucursalId: sucursal.id, canal: "PEDIDO", metodoPago: "FIADO", cliente: elCentro, lineas: [[1003, "20"], [1002, "15.000"]] },
+    { n: 15, dias: 40, hora: 11, sucursalId: sucursal.id, canal: "PEDIDO", metodoPago: "FIADO", cliente: elCentro, lineas: [[1001, "12.000"], [1004, "10"]] },
+    { n: 16, dias: 20, hora: 16, sucursalId: sucursalNorte.id, canal: "LOCAL", metodoPago: "FIADO", cliente: maria, lineas: [[1003, "3"], [1006, "2"]] },
+    // Fiado anulado: su cargo y su anulación se cancelan entre sí, no con los abonos.
+    { n: 17, dias: 15, hora: 12, sucursalId: sucursal.id, canal: "PEDIDO", metodoPago: "FIADO", cliente: comedor, lineas: [[1005, "4"]], anulada: "Pedido rechazado por el cliente" },
   ];
 
   for (const v of ventas) {
@@ -565,7 +582,90 @@ async function main() {
         await tx.anulacionVenta.create({
           data: { ventaId: venta.id, usuarioId: admin.id, motivo: v.anulada, reingresaStock: false },
         });
+        if (v.metodoPago === "FIADO" && v.cliente) {
+          await tx.movimientoCuenta.create({
+            data: { clienteId: v.cliente.id, ventaId: venta.id, tipo: "ANULACION", monto: total, fecha },
+          });
+        }
       }
+    });
+  }
+
+  // Abono parcial de El Centro: cancela primero el fiado más viejo (el de hace
+  // 75 días), que queda con saldo en el tramo de más de 60.
+  const claveAbono = "00000000-0000-4000-8000-000000000301";
+  if (elCentro && !(await prisma.movimientoCuenta.findUnique({ where: { claveIdempotencia: claveAbono } }))) {
+    await prisma.movimientoCuenta.create({
+      data: {
+        claveIdempotencia: claveAbono,
+        clienteId: elCentro.id,
+        tipo: "ABONO",
+        monto: "200.00",
+        medioPago: "TRANSFERENCIA",
+        usuarioId: admin.id,
+        fecha: horaHace(10, 11),
+        nota: "Abono a cuenta",
+      },
+    });
+  }
+
+  // ------------------------------------------------------- Stock y mermas
+  // Stock de la Sucursal Norte: el yogur no se vende ahí (sin movimiento) y
+  // el arroz queda debajo de su mínimo.
+  const stockNorte: [idInterno: number, cantidad: string][] = [
+    [1001, "18.000"],
+    [1003, "5.000"],
+    [1005, "8.000"],
+  ];
+  for (const [idInterno, cantidad] of stockNorte) {
+    const productoId = productosVenta.get(idInterno)!.id;
+    await prisma.stock.upsert({
+      where: { productoId_sucursalId: { productoId, sucursalId: sucursalNorte.id } },
+      update: {},
+      create: { productoId, sucursalId: sucursalNorte.id, cantidad },
+    });
+  }
+
+  // Mermas del mes: una sin costo (cilantro). Descuentan el stock, igual que
+  // un ajuste real, y se crean una sola vez.
+  const mermas = [
+    { idInterno: 1001, sucursalId: sucursal.id, cantidad: "2.500", motivo: "Dañado", dias: 2 },
+    { idInterno: 1006, sucursalId: sucursal.id, cantidad: "3", motivo: "Vencido", dias: 1 },
+    { idInterno: 1005, sucursalId: sucursalNorte.id, cantidad: "1", motivo: "Vencido", dias: 4 },
+  ];
+  for (const m of mermas) {
+    const productoId = productosVenta.get(m.idInterno)!.id;
+    const existe = await prisma.ajusteStock.findFirst({
+      where: { tipo: "MERMA", productoId, sucursalId: m.sucursalId, motivo: m.motivo },
+      select: { id: true },
+    });
+    if (existe) continue;
+
+    await prisma.$transaction(async (tx) => {
+      const stock = await tx.stock.findUnique({
+        where: { productoId_sucursalId: { productoId, sucursalId: m.sucursalId } },
+        select: { cantidad: true },
+      });
+      const anterior = Number(stock?.cantidad ?? 0);
+      const resultante = (anterior - Number(m.cantidad)).toFixed(3);
+      await tx.stock.upsert({
+        where: { productoId_sucursalId: { productoId, sucursalId: m.sucursalId } },
+        update: { cantidad: resultante },
+        create: { productoId, sucursalId: m.sucursalId, cantidad: resultante },
+      });
+      await tx.ajusteStock.create({
+        data: {
+          productoId,
+          sucursalId: m.sucursalId,
+          usuarioId: admin.id,
+          tipo: "MERMA",
+          cantidad: `-${m.cantidad}`,
+          stockAnterior: anterior.toFixed(3),
+          stockResultante: resultante,
+          motivo: m.motivo,
+          fecha: horaHace(m.dias, 14),
+        },
+      });
     });
   }
 
