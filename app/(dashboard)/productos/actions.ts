@@ -1,10 +1,11 @@
 "use server";
 
-import type { UnidadVenta } from "@prisma/client";
+import type { ClasificacionFiscal, UnidadVenta } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { exigirAdministrador } from "@/lib/acceso";
+import { CLASIFICACIONES } from "@/lib/fiscal/catalogos";
 import {
   campoDuplicado,
   esRelacionInvalida,
@@ -72,6 +73,10 @@ async function persistirProducto(
       UNIDADES.includes(unidadVenta) ? unidadVenta : undefined,
     ),
     observaciones: f.textoLargo("observaciones"),
+    // Vacío = el ISV por omisión de la configuración fiscal.
+    clasificacionFiscal: datos.get("clasificacionFiscal")
+      ? f.opcion<ClasificacionFiscal>("clasificacionFiscal", CLASIFICACIONES)
+      : null,
     // Un producto nuevo siempre nace activo; el interruptor solo existe al editar.
     activo: id === null ? true : f.booleano("activo"),
   };

@@ -4,13 +4,18 @@ import { notFound, redirect } from "next/navigation";
 import { Etiqueta } from "@/components/ui/etiqueta";
 import { Tarjeta, Volver } from "@/components/ui/pagina";
 import { requerirUsuarioActivo } from "@/lib/acceso";
-import { formatoFechaHora } from "@/lib/fecha";
+import { anulablePorPlazo } from "@/lib/fiscal/calculos";
+import { leerConfiguracionFiscal, puedeEmitirSegun } from "@/lib/fiscal/configuracion";
+import { leerSnapshot } from "@/lib/fiscal/tipos";
+import { diaDelNegocio, formatoFechaHora } from "@/lib/fecha";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
 import { prisma } from "@/lib/prisma";
 import { textoCantidad, textoMonto } from "@/lib/calculos";
 
 import { AnularVenta, BotonImprimir } from "../../_components/acciones-venta";
 import { Comprobante } from "../../_components/comprobante";
+import { BotonEmitirFactura } from "../../_components/emitir-factura";
+import { Factura } from "../../_components/factura";
 import { NOMBRE_METODO } from "../../_components/opciones";
 
 export const metadata: Metadata = { title: "Detalle de venta | Inversiones Ferrera" };
@@ -65,6 +70,19 @@ export default async function DetalleVentaPage({
           usuario: { select: { nombre: true } },
         },
       },
+      documentoFiscal: {
+        select: {
+          id: true,
+          numeroCompleto: true,
+          estado: true,
+          emitidoEn: true,
+          snapshot: true,
+          anulacionMotivo: true,
+          copiaFisicaResguardada: true,
+          copiaFisicaUbicacion: true,
+          emitidoPor: { select: { nombre: true } },
+        },
+      },
     },
   });
 
@@ -76,6 +94,17 @@ export default async function DetalleVentaPage({
   const { imprimir } = await leerParametros(searchParams);
   const esAdmin = usuario.rol === "ADMINISTRADOR";
 
+  // Una factura emitida se sigue mostrando y reimprimiendo aunque después se
+  // apague la facturación: el historial fiscal no depende del interruptor.
+  const configuracion = await leerConfiguracionFiscal();
+  const documento = venta.documentoFiscal;
+  const facturaVigente = documento?.estado === "EMITIDO";
+  const anulableFiscal = documento ? anulablePorPlazo(documento.emitidoEn, diaDelNegocio()) : true;
+  const puedeFacturar =
+    configuracion.facturacionActiva &&
+    !documento &&
+    !venta.anulada &&
+    puedeEmitirSegun(usuario.rol, configuracion);
   return (
     <section>
       {/* Márgenes del papel del comprobante: solo existen en esta pantalla. */}
@@ -96,39 +125,61 @@ export default async function DetalleVentaPage({
             {esAdmin && venta.requiereRevision ? (
               <Etiqueta tono="alerta">Requiere revisión</Etiqueta>
             ) : null}
+            {documento ? (
+              <Etiqueta tono={facturaVigente ? "info" : "peligro"}>
+                Factura {documento.numeroCompleto}
+              </Etiqueta>
+            ) : configuracion.facturacionActiva && !venta.anulada ? (
+              <Etiqueta tono="alerta">Sin factura</Etiqueta>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
-            {esAdmin && !venta.anulada ? (
-              <AnularVenta ventaId={venta.id} esFiado={venta.metodoPago === "FIADO"} />
+            {puedeFacturar ? <BotonEmitirFactura ventaId={venta.id} /> : null}
+            {esAdmin && !venta.anulada && anulableFiscal ? (
+              <AnularVenta
+                ventaId={venta.id}
+                esFiado={venta.metodoPago === "FIADO"}
+                factura={facturaVigente ? { numero: documento.numeroCompleto } : null}
+              />
             ) : null}
-            <BotonImprimir automatico={imprimir === "1"} />
+            <BotonImprimir automatico={imprimir === "1"} documentoId={documento?.id ?? null} />
           </div>
         </div>
       </div>
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <Comprobante
-          venta={{
-            id: venta.id,
-            fecha: venta.fecha,
-            sucursal: venta.sucursal.nombre,
-            cajero: venta.usuario.nombre,
-            cliente: venta.cliente?.nombre ?? null,
-            canal: venta.canal,
-            notas: venta.notas,
-            metodoPago: venta.metodoPago,
-            total: textoMonto(venta.total),
-            anulada: venta.anulada,
-            lineas: venta.detalles.map((detalle) => ({
-              id: detalle.id,
-              producto: detalle.producto.nombre,
-              unidadVenta: detalle.producto.unidadVenta,
-              cantidad: textoCantidad(detalle.cantidad),
-              precioUnitario: textoMonto(detalle.precioUnitario),
-              subtotal: textoMonto(detalle.subtotal),
-            })),
-          }}
-        />
+        {documento ? (
+          <Factura
+            factura={{
+              snapshot: leerSnapshot(documento.snapshot),
+              anulado: documento.estado === "ANULADO",
+              anulacionMotivo: documento.anulacionMotivo,
+            }}
+          />
+        ) : (
+          <Comprobante
+            venta={{
+              id: venta.id,
+              fecha: venta.fecha,
+              sucursal: venta.sucursal.nombre,
+              cajero: venta.usuario.nombre,
+              cliente: venta.cliente?.nombre ?? null,
+              canal: venta.canal,
+              notas: venta.notas,
+              metodoPago: venta.metodoPago,
+              total: textoMonto(venta.total),
+              anulada: venta.anulada,
+              lineas: venta.detalles.map((detalle) => ({
+                id: detalle.id,
+                producto: detalle.producto.nombre,
+                unidadVenta: detalle.producto.unidadVenta,
+                cantidad: textoCantidad(detalle.cantidad),
+                precioUnitario: textoMonto(detalle.precioUnitario),
+                subtotal: textoMonto(detalle.subtotal),
+              })),
+            }}
+          />
+        )}
 
         <div className="no-imprimir min-w-0 max-w-md flex-1 space-y-4">
           <Tarjeta className="px-5 py-4">
@@ -170,6 +221,31 @@ export default async function DetalleVentaPage({
                 <p className="mt-1">Revisar: {venta.observacionSync}</p>
               ) : null}
             </div>
+          ) : null}
+
+          {documento ? (
+            <Tarjeta className="px-5 py-4 text-[13px]">
+              <p className="font-medium text-tinta">
+                Factura <span className="cifras font-mono">{documento.numeroCompleto}</span>
+              </p>
+              <p className="mt-1 text-tinta-media">
+                Emitida por {documento.emitidoPor.nombre} el {formatoFechaHora(documento.emitidoEn)}.
+                La reimpresión sale siempre igual a la original.
+              </p>
+              {documento.estado === "ANULADO" ? (
+                <p className="mt-1 text-peligro-tinta">
+                  Anulada: conserva su número.{" "}
+                  {documento.copiaFisicaResguardada
+                    ? `Copia física resguardada${documento.copiaFisicaUbicacion ? ` en ${documento.copiaFisicaUbicacion}` : ""}.`
+                    : "La copia física no quedó resguardada."}
+                </p>
+              ) : !anulableFiscal && esAdmin && !venta.anulada ? (
+                <p className="mt-1 text-alerta-tinta">
+                  Ya terminó el mes de la emisión: la venta no se puede anular. Se corrige con una
+                  nota de crédito.
+                </p>
+              ) : null}
+            </Tarjeta>
           ) : null}
 
           {venta.anulacion ? (

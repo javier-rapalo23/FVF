@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function NuevoProductoPage() {
-  const [[categorias, proveedores], ultimo] = await Promise.all([
+  const [[categorias, proveedores, isvPorOmision], ultimo] = await Promise.all([
     opcionesProducto(),
     prisma.producto.aggregate({ _max: { idInterno: true } }),
   ]);
@@ -30,6 +30,7 @@ export default async function NuevoProductoPage() {
         esNuevo
         categorias={categorias}
         proveedores={proveedores}
+        isvPorOmision={isvPorOmision}
         inicial={{
           idInterno: (ultimo._max.idInterno ?? 1000) + 1,
           codigoBarras: "",
@@ -43,6 +44,7 @@ export default async function NuevoProductoPage() {
           stockMinimo: "",
           observaciones: "",
           activo: true,
+          clasificacionFiscal: "",
         }}
       />
     </section>

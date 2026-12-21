@@ -554,6 +554,7 @@ export function PantallaCaja({
       clienteNombre: cierre.clienteNombre,
       vuelto: cierre.vuelto,
       productos: productosDe(cierre.filas),
+      fiscal: venta.fiscal,
     });
     reiniciarVenta();
 

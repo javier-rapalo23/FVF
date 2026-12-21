@@ -69,6 +69,7 @@ export default async function VentasDelDiaPage({
         cliente: { select: { nombre: true } },
         usuario: { select: { nombre: true } },
         sucursal: { select: { nombre: true } },
+        documentoFiscal: { select: { numeroCompleto: true } },
       },
       orderBy: { fecha: "desc" },
     }),
@@ -199,6 +200,14 @@ export default async function VentasDelDiaPage({
                 {venta.origenOffline ? (
                   <span className="ml-1.5 text-[11px] text-tinta-suave" title="Cobrada sin conexión">
                     offline
+                  </span>
+                ) : null}
+                {venta.documentoFiscal ? (
+                  <span
+                    className="cifras ml-1.5 font-mono text-[11px] text-tinta-media"
+                    title={`Factura ${venta.documentoFiscal.numeroCompleto}`}
+                  >
+                    F {venta.documentoFiscal.numeroCompleto.slice(-8)}
                   </span>
                 ) : null}
               </Celda>

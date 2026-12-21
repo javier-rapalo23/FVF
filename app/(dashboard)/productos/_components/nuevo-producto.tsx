@@ -5,6 +5,8 @@ import { useCallback, useState } from "react";
 
 import { Boton } from "@/components/ui/boton";
 import { Dialogo } from "@/components/ui/dialogo";
+import type { ClasificacionFiscal } from "@prisma/client";
+
 import { Icono } from "@/components/ui/icono";
 
 import { crearProductoDesdeDialogo } from "../actions";
@@ -20,12 +22,15 @@ export function NuevoProducto({
   siguienteIdInterno,
   categorias,
   proveedores,
+  isvPorOmision = null,
   texto = "Nuevo producto",
 }: {
   /** ID interno propuesto: correlativo al último cargado. */
   siguienteIdInterno: number;
   categorias: readonly Opcion[];
   proveedores: readonly Opcion[];
+  /** ISV por omisión con la facturación encendida; `null` oculta el campo. */
+  isvPorOmision?: ClasificacionFiscal | null;
   texto?: string;
 }) {
   const router = useRouter();
@@ -55,6 +60,7 @@ export function NuevoProducto({
           dialogo={{ onCancelar: cerrar, onGuardado: alGuardar }}
           categorias={categorias}
           proveedores={proveedores}
+          isvPorOmision={isvPorOmision}
           inicial={{
             idInterno: siguienteIdInterno,
             codigoBarras: "",
@@ -68,6 +74,7 @@ export function NuevoProducto({
             stockMinimo: "",
             observaciones: "",
             activo: true,
+            clasificacionFiscal: "",
           }}
         />
       </Dialogo>

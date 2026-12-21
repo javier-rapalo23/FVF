@@ -96,7 +96,8 @@ export function Comprobante({ venta }: { venta: DatosComprobante }) {
 
       <div className="my-3 border-t border-dashed border-black" />
 
-      <p className="text-center text-[11px]">Comprobante interno, no válido como factura</p>
+      {/* FIS-IMP-01: sin documento fiscal, el papel lo dice y no lleva CAI. */}
+      <p className="text-center text-[11px] font-bold">Comprobante interno — no es documento fiscal</p>
     </article>
   );
 }

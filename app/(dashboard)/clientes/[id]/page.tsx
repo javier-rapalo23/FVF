@@ -86,6 +86,12 @@ export default async function ClientePage({
             ) : null}
           </Dato>
           <Dato etiqueta="Dirección">{cliente.direccion}</Dato>
+          {cliente.constanciaExonerado || cliente.registroSag ? (
+            <>
+              <Dato etiqueta="Constancia de exonerado">{cliente.constanciaExonerado}</Dato>
+              <Dato etiqueta="Registro SAG">{cliente.registroSag}</Dato>
+            </>
+          ) : null}
           <div className="sm:col-span-2">
             <Dato etiqueta="Observaciones">
               {cliente.observaciones ? (

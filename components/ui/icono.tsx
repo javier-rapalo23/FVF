@@ -75,6 +75,15 @@ const GLIFOS = {
       <path d="M16.5 20.5v-9" />
     </>
   ),
+  factura: (
+    <>
+      <path d="M6.5 3.5h8l3 3v14h-11z" />
+      <path d="M14.5 3.5v3h3" />
+      <path d="M9 11h6" />
+      <path d="M9 14.5h6" />
+      <path d="M9 18h3.5" />
+    </>
+  ),
   usuarios: (
     <>
       <path d="M12 3.2 19 6v5.8c0 4-2.9 7.2-7 8.4-4.1-1.2-7-4.4-7-8.4V6l7-2.8Z" />

@@ -72,6 +72,9 @@ export const MODULOS: readonly Modulo[] = [
     oculto: true,
   },
   { href: "/reportes", label: "Reportes", roles: SOLO_ADMIN, grupo: "Administración", icono: "reportes" },
+  // Facturación fiscal (SAR): se enciende y se configura acá. Apagada, el resto
+  // del sistema funciona igual que sin este módulo.
+  { href: "/fiscal", label: "Facturación", roles: SOLO_ADMIN, grupo: "Administración", icono: "factura" },
   { href: "/usuarios", label: "Usuarios", roles: SOLO_ADMIN, grupo: "Administración", icono: "usuarios" },
 ];
 
