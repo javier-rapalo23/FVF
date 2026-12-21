@@ -27,7 +27,7 @@ export default async function EditarProductoPage({
   const producto = await prisma.producto.findUnique({ where: { id } });
   if (!producto) notFound();
 
-  const [categorias, proveedores] = await opcionesProducto(producto.proveedorId);
+  const [categorias, proveedores, isvPorOmision] = await opcionesProducto(producto.proveedorId);
 
   return (
     <section>
@@ -47,6 +47,7 @@ export default async function EditarProductoPage({
         accion={guardarProducto.bind(null, producto.id)}
         esNuevo={false}
         costoActual={producto.costoActual?.toFixed(2) ?? null}
+        isvPorOmision={isvPorOmision}
         categorias={categorias}
         proveedores={proveedores}
         inicial={{
@@ -65,6 +66,7 @@ export default async function EditarProductoPage({
           stockMinimo: producto.stockMinimo === null ? "" : String(aNumero(producto.stockMinimo.toString())),
           observaciones: producto.observaciones ?? "",
           activo: producto.activo,
+          clasificacionFiscal: producto.clasificacionFiscal ?? "",
         }}
       />
     </section>

@@ -59,7 +59,7 @@ export default async function ProductosPage({
   }
   if (/^\d+$/.test(categoria)) where.categoriaId = Number(categoria);
 
-  const [productos, [categorias, proveedores], total, ultimo] = await Promise.all([
+  const [productos, [categorias, proveedores, isvPorOmision], total, ultimo] = await Promise.all([
     prisma.producto.findMany({
       where,
       select: {
@@ -88,6 +88,7 @@ export default async function ProductosPage({
     siguienteIdInterno: (ultimo._max.idInterno ?? 1000) + 1,
     categorias,
     proveedores,
+    isvPorOmision,
   };
 
   return (

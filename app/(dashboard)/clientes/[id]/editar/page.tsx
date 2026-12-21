@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { EncabezadoPagina, Volver } from "@/components/ui/pagina";
+import { facturacionActiva } from "@/lib/fiscal/configuracion";
 import { aNumero, formatoRtn } from "@/lib/formato";
 import { prisma } from "@/lib/prisma";
 
@@ -20,7 +21,10 @@ export default async function EditarClientePage({
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const cliente = await prisma.cliente.findUnique({ where: { id } });
+  const [cliente, fiscal] = await Promise.all([
+    prisma.cliente.findUnique({ where: { id } }),
+    facturacionActiva(),
+  ]);
   if (!cliente) notFound();
 
   const ficha = `/clientes/${cliente.id}`;
@@ -34,6 +38,7 @@ export default async function EditarClientePage({
         accion={guardarCliente.bind(null, cliente.id)}
         esNuevo={false}
         volverA={ficha}
+        fiscal={fiscal}
         inicial={{
           nombre: cliente.nombre,
           telefono: cliente.telefono ?? "",
@@ -48,6 +53,8 @@ export default async function EditarClientePage({
               ? ""
               : String(aNumero(cliente.limiteCredito.toString())),
           activo: cliente.activo,
+          constanciaExonerado: cliente.constanciaExonerado ?? "",
+          registroSag: cliente.registroSag ?? "",
         }}
       />
     </section>

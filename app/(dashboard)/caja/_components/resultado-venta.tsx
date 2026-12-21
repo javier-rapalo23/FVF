@@ -1,14 +1,17 @@
 "use client";
 
 import type { MetodoPago, Prisma, UnidadVenta } from "@prisma/client";
+import { useState } from "react";
 
 import { Boton } from "@/components/ui/boton";
 import { Dialogo } from "@/components/ui/dialogo";
 import { Icono } from "@/components/ui/icono";
+import type { EstadoFiscalVenta } from "@/lib/fiscal/tipos";
 import { cantidad, formatoMoneda } from "@/lib/formato";
 import type { VentaPendiente } from "@/lib/offline/tipos";
 import type { AdvertenciaVenta } from "@/lib/ventas/tipos";
 
+import { FormularioEmision, type FacturaEmitida } from "./emitir-factura";
 import { NOMBRE_METODO } from "./opciones";
 
 export type Resultado = {
@@ -24,6 +27,8 @@ export type Resultado = {
   /** Solo en efectivo con monto recibido. No se guarda en la base. */
   vuelto: Prisma.Decimal | null;
   productos: ReadonlyMap<number, { nombre: string; unidadVenta: UnidadVenta }>;
+  /** Solo con la facturación fiscal encendida y una venta online. */
+  fiscal?: EstadoFiscalVenta;
 };
 
 const CLASES_SECUNDARIO =
@@ -43,6 +48,20 @@ export function ResultadoVenta({
   onImprimirPendiente: (pendiente: VentaPendiente) => void;
 }) {
   const pendiente = resultado?.pendiente ?? null;
+
+  // Factura emitida desde este diálogo (modo a pedido o reintento). Se
+  // descarta sola al cambiar de venta.
+  const [emision, setEmision] = useState<{
+    ventaId: number | null;
+    abierta: boolean;
+    emitida: FacturaEmitida | null;
+  }>({ ventaId: null, abierta: false, emitida: null });
+  const propia = emision.ventaId === resultado?.ventaId ? emision : null;
+
+  const fiscal: EstadoFiscalVenta | undefined = propia?.emitida
+    ? { estado: "EMITIDA", ...propia.emitida }
+    : resultado?.fiscal;
+  const conFactura = fiscal?.estado === "EMITIDA";
 
   return (
     <Dialogo
@@ -80,6 +99,20 @@ export function ResultadoVenta({
               No hubo conexión con el servidor. La venta quedó guardada en este dispositivo y se
               sincroniza sola cuando vuelva la red; el número de venta se asigna en ese momento.
             </p>
+          ) : null}
+
+          {fiscal ? (
+            <EstadoFiscal
+              fiscal={fiscal}
+              ventaId={resultado.ventaId}
+              abierta={propia?.abierta ?? false}
+              onAbrir={(abierta) =>
+                setEmision({ ventaId: resultado.ventaId, abierta, emitida: null })
+              }
+              onEmitida={(emitida) =>
+                setEmision({ ventaId: resultado.ventaId, abierta: false, emitida })
+              }
+            />
           ) : null}
 
           {resultado.yaRegistrada ? (
@@ -140,7 +173,7 @@ export function ResultadoVenta({
                 className={CLASES_SECUNDARIO}
               >
                 <Icono nombre="imprimir" tamano={16} />
-                Imprimir comprobante
+                {conFactura ? "Imprimir factura" : "Imprimir comprobante"}
               </a>
             )}
             <Boton variante="primario" className="h-10" onClick={onNuevaVenta} data-autofocus>
@@ -151,5 +184,63 @@ export function ResultadoVenta({
         </div>
       ) : null}
     </Dialogo>
+  );
+}
+
+/** Factura de la venta: emitida, pendiente (con el motivo) o a pedido. */
+function EstadoFiscal({
+  fiscal,
+  ventaId,
+  abierta,
+  onAbrir,
+  onEmitida,
+}: {
+  fiscal: EstadoFiscalVenta;
+  ventaId: number | null;
+  abierta: boolean;
+  onAbrir: (abierta: boolean) => void;
+  onEmitida: (factura: FacturaEmitida) => void;
+}) {
+  if (fiscal.estado === "EMITIDA") {
+    return (
+      <p className="flex items-center gap-2 rounded-md bg-exito-fondo px-3 py-2 text-[12px] text-exito-tinta">
+        <Icono nombre="check" tamano={14} />
+        Factura <span className="cifras font-mono font-medium">{fiscal.numero}</span>
+      </p>
+    );
+  }
+
+  if (ventaId !== null && abierta) {
+    return (
+      <div className="rounded-lg border border-borde px-4 py-4">
+        <FormularioEmision
+          ventaId={ventaId}
+          onEmitida={onEmitida}
+          onCancelar={() => onAbrir(false)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={[
+        "flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-[12px]",
+        fiscal.estado === "PENDIENTE"
+          ? "bg-alerta-fondo text-alerta-tinta"
+          : "bg-superficie-suave text-tinta-media",
+      ].join(" ")}
+    >
+      <span>
+        {fiscal.estado === "PENDIENTE"
+          ? `Sin factura: ${fiscal.motivo}`
+          : "Salió con comprobante interno. Si el cliente pide factura, emitila ahora."}
+      </span>
+      {fiscal.puedeEmitir && ventaId !== null ? (
+        <Boton tamano="sm" onClick={() => onAbrir(true)}>
+          Emitir factura
+        </Boton>
+      ) : null}
+    </div>
   );
 }

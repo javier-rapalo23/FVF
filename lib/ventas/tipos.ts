@@ -1,5 +1,7 @@
 import type { Canal, MetodoPago, TipoCliente, UnidadVenta } from "@prisma/client";
 
+import type { EstadoFiscalVenta } from "@/lib/fiscal/tipos";
+
 /*
  * Contrato de la API de caja. Lo comparten los Route Handlers y la pantalla de
  * caja, así que este módulo no puede importar nada de servidor. Los decimales
@@ -82,9 +84,19 @@ export type RespuestaVenta = {
   advertencias: AdvertenciaVenta[];
   /** Venta offline registrada con observaciones (ver `Venta.observacionSync`). */
   requiereRevision: boolean;
+  /** Solo con la facturación fiscal encendida y en ventas online. */
+  fiscal?: EstadoFiscalVenta;
 };
 
-export type PayloadAnulacion = { motivo: string; reingresaStock: boolean };
+export type PayloadAnulacion = {
+  motivo: string;
+  reingresaStock: boolean;
+  /**
+   * Dónde quedó la copia física de la factura (FIS-ANU-02). Obligatorio solo
+   * si la venta tiene factura emitida.
+   */
+  copiaFisica?: { resguardada: boolean; ubicacion: string | null };
+};
 
 // ---------------------------------------------------------------- Errores
 
@@ -102,6 +114,15 @@ export type CodigoError =
   | "VENTA_NO_ENCONTRADA"
   | "VENTA_YA_ANULADA"
   | "MOTIVO_INVALIDO"
+  // Fiscales
+  | "FISCAL_DESACTIVADA"
+  | "SIN_CAI"
+  | "CAI_NO_EMITE"
+  | "FACTURA_YA_EMITIDA"
+  | "NUMERO_INVALIDO"
+  | "NUMERO_USADO"
+  | "VENTA_ANULADA"
+  | "FUERA_DE_PLAZO"
   | "ERROR_INTERNO";
 
 /** Forma de toda respuesta de error: `{ error, mensaje, ...datos }`. */

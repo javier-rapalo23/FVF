@@ -24,6 +24,8 @@ export type ClienteFormulario = {
   fiadoHabilitado: boolean;
   limiteCredito: string;
   activo: boolean;
+  constanciaExonerado: string;
+  registroSag: string;
 };
 
 export function FormularioCliente({
@@ -31,12 +33,15 @@ export function FormularioCliente({
   inicial,
   esNuevo,
   volverA = "/clientes",
+  fiscal = false,
 }: {
   accion: (estado: EstadoFormulario, datos: FormData) => Promise<EstadoFormulario>;
   inicial: ClienteFormulario;
   esNuevo: boolean;
   /** A dónde lleva "Cancelar". */
   volverA?: string;
+  /** Facturación fiscal encendida: muestra los datos de exonerado. */
+  fiscal?: boolean;
 }) {
   const [estado, alEnviar, pendiente] = useFormulario(accion, FORMULARIO_INICIAL);
   const [tipo, setTipo] = useState<TipoCliente>(inicial.tipo);
@@ -121,6 +126,36 @@ export function FormularioCliente({
             />
           </div>
         </SeccionFormulario>
+
+        {fiscal ? (
+          <SeccionFormulario
+            titulo="Adquiriente exonerado"
+            descripcion="Solo si el cliente compra exonerado del ISV. Se imprimen en sus facturas; la orden de compra exenta se escribe en cada factura."
+          >
+            <Campo
+              id="constanciaExonerado"
+              name="constanciaExonerado"
+              etiqueta="No. constancia de registro de exonerado"
+              defaultValue={inicial.constanciaExonerado}
+              maxLength={50}
+              error={errores.constanciaExonerado}
+            />
+            <Campo
+              id="registroSag"
+              name="registroSag"
+              etiqueta="No. registro de la SAG"
+              defaultValue={inicial.registroSag}
+              maxLength={50}
+              error={errores.registroSag}
+            />
+          </SeccionFormulario>
+        ) : (
+          // Con la facturación apagada no se ven, pero se conservan.
+          <>
+            <input type="hidden" name="constanciaExonerado" value={inicial.constanciaExonerado} />
+            <input type="hidden" name="registroSag" value={inicial.registroSag} />
+          </>
+        )}
 
         <SeccionFormulario
           titulo="Condiciones comerciales"

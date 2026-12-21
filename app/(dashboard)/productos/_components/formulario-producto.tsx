@@ -1,6 +1,6 @@
 "use client";
 
-import type { UnidadVenta } from "@prisma/client";
+import type { ClasificacionFiscal, UnidadVenta } from "@prisma/client";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { Boton } from "@/components/ui/boton";
@@ -21,6 +21,7 @@ import { Icono } from "@/components/ui/icono";
 import { Segmentado } from "@/components/ui/segmentado";
 import { UNIDAD_PESO } from "@/lib/config";
 import { margenSobrePrecio } from "@/lib/compras/advertencias";
+import { CLASIFICACIONES, ETIQUETA_CLASIFICACION } from "@/lib/fiscal/catalogos";
 import { formatoMoneda, sufijoUnidad } from "@/lib/formato";
 import { FORMULARIO_INICIAL, type EstadoFormulario } from "@/lib/formulario";
 
@@ -43,6 +44,8 @@ export type ProductoFormulario = {
   stockMinimo: string;
   observaciones: string;
   activo: boolean;
+  /** Vacío = el ISV por omisión de la configuración fiscal. */
+  clasificacionFiscal: ClasificacionFiscal | "";
 };
 
 const UNIDADES: readonly { valor: UnidadVenta; label: string }[] = [
@@ -58,6 +61,7 @@ export function FormularioProducto({
   proveedores,
   esNuevo,
   costoActual = null,
+  isvPorOmision = null,
   dialogo,
 }: {
   accion: (estado: EstadoFormulario, datos: FormData) => Promise<EstadoFormulario>;
@@ -67,6 +71,8 @@ export function FormularioProducto({
   esNuevo: boolean;
   /** Último costo de compra. Solo lectura: lo actualiza el módulo de compras. */
   costoActual?: string | null;
+  /** ISV por omisión con la facturación encendida; `null` oculta el campo. */
+  isvPorOmision?: ClasificacionFiscal | null;
   /** Presente cuando el formulario vive dentro de un diálogo (alta rápida). */
   dialogo?: { onCancelar: () => void; onGuardado: (nombre: string) => void };
 }) {
@@ -214,6 +220,30 @@ export function FormularioProducto({
               ) : undefined
             }
           />
+          {isvPorOmision ? (
+            <div className="sm:col-span-2">
+              <CampoSelect
+                id="clasificacionFiscal"
+                name="clasificacionFiscal"
+                etiqueta="ISV al facturar"
+                defaultValue={inicial.clasificacionFiscal}
+                error={errores.clasificacionFiscal}
+                ayuda="El precio se toma con el ISV incluido: la factura separa la base y el impuesto."
+              >
+                <option value="">
+                  Por omisión ({ETIQUETA_CLASIFICACION[isvPorOmision].toLowerCase()})
+                </option>
+                {CLASIFICACIONES.map((clasificacion) => (
+                  <option key={clasificacion} value={clasificacion}>
+                    {ETIQUETA_CLASIFICACION[clasificacion]}
+                  </option>
+                ))}
+              </CampoSelect>
+            </div>
+          ) : (
+            // Con la facturación apagada el campo no se ve, pero se conserva.
+            <input type="hidden" name="clasificacionFiscal" value={inicial.clasificacionFiscal} />
+          )}
           {esNuevo ? null : (
             <div className="sm:col-span-2">
               <UltimoCosto costo={costoActual} minorista={minorista} sufijo={sufijo} />

@@ -26,6 +26,8 @@ export async function guardarCliente(
     correo: f.correo("correo"),
     direccion: f.textoOpcional("direccion", { max: 250 }),
     observaciones: f.textoLargo("observaciones"),
+    constanciaExonerado: f.textoOpcional("constanciaExonerado", { max: 50 }),
+    registroSag: f.textoOpcional("registroSag", { max: 50 }),
     tipo: f.opcion("tipo", TIPOS),
     fiadoHabilitado: f.booleano("fiadoHabilitado"),
     // Tope de deuda para el fiado. Vacío = sin tope. Se conserva aunque el
