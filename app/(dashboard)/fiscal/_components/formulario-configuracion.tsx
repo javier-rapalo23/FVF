@@ -66,6 +66,7 @@ export function FormularioConfiguracion({
               }
             >
               <Segmentado
+                contraste="fuerte"
                 etiqueta="Facturación fiscal"
                 name="facturacionActiva"
                 valor={activa}
@@ -87,6 +88,7 @@ export function FormularioConfiguracion({
             }
           >
             <Segmentado
+              contraste="fuerte"
               etiqueta="Cuándo se emite"
               name="modoEmision"
               valor={modo}
@@ -107,6 +109,7 @@ export function FormularioConfiguracion({
             }
           >
             <Segmentado
+              contraste="fuerte"
               etiqueta="El cajero emite facturas"
               name="cajeroPuedeEmitir"
               valor={cajero}

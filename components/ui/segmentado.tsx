@@ -7,6 +7,10 @@
  * tiempo de inspeccionar.
  *
  * Con `name`, además envía el valor elegido dentro de un `<form>`.
+ *
+ * `contraste="fuerte"` pinta la opción activa en tinta sólida: para
+ * formularios sobre superficie blanca, donde el activo suave casi no se
+ * distingue (p. ej. la configuración fiscal).
  */
 export function Segmentado<T extends string>({
   valor,
@@ -15,6 +19,7 @@ export function Segmentado<T extends string>({
   etiqueta,
   name,
   id,
+  contraste = "suave",
 }: {
   valor: T;
   opciones: readonly { valor: T; label: string }[];
@@ -22,6 +27,7 @@ export function Segmentado<T extends string>({
   etiqueta: string;
   name?: string;
   id?: string;
+  contraste?: "suave" | "fuerte";
 }) {
   return (
     <div
@@ -45,8 +51,12 @@ export function Segmentado<T extends string>({
             className={[
               "rounded-[4px] px-2.5 py-1 text-[12px] transition-colors duration-150",
               activo
-                ? "bg-superficie font-medium text-tinta shadow-sutil"
-                : "text-tinta-media hover:text-tinta",
+                ? contraste === "fuerte"
+                  ? "bg-tinta font-medium text-superficie shadow-sutil"
+                  : "bg-superficie font-medium text-tinta shadow-sutil"
+                : contraste === "fuerte"
+                  ? "text-tinta-media hover:bg-superficie hover:text-tinta"
+                  : "text-tinta-media hover:text-tinta",
             ].join(" ")}
           >
             {opcion.label}

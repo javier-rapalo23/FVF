@@ -223,6 +223,7 @@ export function FormularioCai({
             }
           >
             <Segmentado
+              contraste="fuerte"
               etiqueta="Quién pone el número"
               name="modo"
               valor={valores.modo}
