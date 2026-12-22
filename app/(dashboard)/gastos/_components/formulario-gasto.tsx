@@ -44,7 +44,7 @@ export type PlantillaFijo = {
 export function FormularioGasto({
   claveIdempotencia,
   conceptos,
-  esAdmin,
+  eligeMedio,
   sucursalPropia,
   sucursales,
   esperados,
@@ -55,14 +55,15 @@ export function FormularioGasto({
 }: {
   claveIdempotencia: string;
   conceptos: readonly ConceptoOpcion[];
-  esAdmin: boolean;
+  /** Permiso `gastos.gestionar`: elige el medio de pago. Sin él, solo gastos de caja. */
+  eligeMedio: boolean;
   /** Sucursal asignada al usuario: fija la caja de la que sale el efectivo. */
   sucursalPropia: Sucursal | null;
   /** Para elegir; vacía si el usuario no elige sucursal. */
   sucursales: readonly Sucursal[];
   /**
    * Efectivo esperado ahora en cada caja, para avisar si un gasto lo supera.
-   * Solo llega al administrador: al empleado le revelaría el esperado del cierre.
+   * Solo llega a quien revisa cierres: al cajero le revelaría el esperado del cierre.
    */
   esperados: Readonly<Record<number, string>> | null;
   hoy: string;
@@ -74,11 +75,11 @@ export function FormularioGasto({
   const [estado, alEnviar, pendiente] = useFormulario(registrarGastoAccion, FORMULARIO_INICIAL);
   const { errores } = estado;
 
-  // El empleado solo registra gastos de caja. El administrador elige el medio a
-  // conciencia: un gasto de caja cambia el cierre, así que no hay valor por defecto.
+  // Sin `gastos.gestionar` solo se registran gastos de caja. Con él, el medio se
+  // elige a conciencia: un gasto de caja cambia el cierre, así que no hay valor por defecto.
   // Desde un gasto fijo, su plantilla ya trae el medio elegido.
   const [medio, setMedio] = useState<MedioPagoGasto | "">(
-    esAdmin ? (fijo?.medioPago ?? "") : "EFECTIVO_CAJA",
+    eligeMedio ? (fijo?.medioPago ?? "") : "EFECTIVO_CAJA",
   );
   const [conceptoId, setConceptoId] = useState(fijo ? String(fijo.conceptoId) : "");
   const [monto, setMonto] = useState(fijo?.montoEstimado ?? "");
@@ -92,8 +93,8 @@ export function FormularioGasto({
   });
 
   const deCaja = medio === "EFECTIVO_CAJA";
-  // Caja con sucursal propia: no se elige. Otro medio: el administrador elige (o ninguna).
-  const eligeSucursal = esAdmin && sucursales.length > 0 && !(deCaja && sucursalPropia);
+  // Caja con sucursal propia: no se elige. Otro medio: quien ve todas las sucursales elige (o ninguna).
+  const eligeSucursal = sucursales.length > 0 && !(deCaja && sucursalPropia);
   const concepto = conceptos.find((c) => String(c.id) === conceptoId);
 
   const esperado =
@@ -113,7 +114,7 @@ export function FormularioGasto({
   return (
     <form onSubmit={alEnviar} noValidate className="max-w-4xl">
       <input type="hidden" name="claveIdempotencia" value={claveIdempotencia} />
-      {esAdmin ? null : <input type="hidden" name="medioPago" value="EFECTIVO_CAJA" />}
+      {eligeMedio ? null : <input type="hidden" name="medioPago" value="EFECTIVO_CAJA" />}
       {fijo ? <input type="hidden" name="gastoFijoId" value={fijo.id} /> : null}
 
       <div className="overflow-hidden rounded-xl border border-borde bg-superficie">
@@ -229,12 +230,12 @@ export function FormularioGasto({
         <SeccionFormulario
           titulo="Cómo se pagó"
           descripcion={
-            esAdmin
+            eligeMedio
               ? "Solo el efectivo de caja sale del cajón de ventas y se descuenta en el cierre."
               : "Registrá acá lo que pagaste con el efectivo de la caja. Se descuenta en el próximo cierre."
           }
         >
-          {esAdmin ? (
+          {eligeMedio ? (
             <CampoSelect
               id="medioPago"
               name="medioPago"

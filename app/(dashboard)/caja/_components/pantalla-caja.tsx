@@ -1,6 +1,6 @@
 "use client";
 
-import type { MetodoPago, Prisma, Rol } from "@prisma/client";
+import type { MetodoPago, Prisma } from "@prisma/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Boton } from "@/components/ui/boton";
@@ -83,11 +83,12 @@ export function PantallaCaja({
   usuario,
   sucursales,
 }: {
-  usuario: { id: number; rol: Rol; nombre: string };
-  /** Solo para un administrador sin sucursal asignada y con más de una para elegir. */
+  /** `autorizaExceso`: permiso `ventas.exceder_credito`. */
+  usuario: { id: number; nombre: string; autorizaExceso: boolean };
+  /** Solo para quien ve todas las sucursales, sin una asignada y con más de una para elegir. */
   sucursales: readonly Sucursal[];
 }) {
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const { autorizaExceso } = usuario;
 
   // ------------------------------------------------------------ Catálogo
   const [sucursalId, setSucursalId] = useState<number | null>(null);
@@ -355,7 +356,7 @@ export function PantallaCaja({
                 ? "El monto recibido no es válido."
                 : vuelto?.lt(0)
                   ? "El monto recibido no alcanza."
-                  : credito && !esAdmin
+                  : credito && !autorizaExceso
                     ? "La venta supera el límite de crédito del cliente."
                     : null;
 
@@ -422,10 +423,10 @@ export function PantallaCaja({
   async function cobrar(confirmarExcesoCredito = false) {
     if (enviandoRef.current || motivoBloqueo || !catalogo) return;
 
-    // El administrador confirma el exceso de crédito acá mismo, con los datos
+    // Quien puede autorizarlo confirma el exceso de crédito acá mismo, con los datos
     // del catálogo: así funciona también sin conexión. Si el servidor tiene
     // un saldo más nuevo, igual vuelve a preguntar.
-    if (credito && esAdmin && !confirmarExcesoCredito) {
+    if (credito && autorizaExceso && !confirmarExcesoCredito) {
       setExceso({
         saldo: textoMonto(credito.saldo),
         limite: textoMonto(credito.limite),
@@ -831,7 +832,7 @@ export function PantallaCaja({
           onRecibido={setRecibido}
           vuelto={vuelto}
           credito={credito}
-          esAdmin={esAdmin}
+          autorizaExceso={autorizaExceso}
           motivoBloqueo={motivoBloqueo}
           enviando={enviando}
           error={errorCobro}
@@ -863,7 +864,7 @@ export function PantallaCaja({
               </dd>
             </dl>
             <p className="text-[12px] leading-relaxed text-tinta-media">
-              Como administrador podés autorizarla igual. Queda cargada a la cuenta del cliente.
+              Tu rol puede autorizarla igual. Queda cargada a la cuenta del cliente.
             </p>
             <div className="flex justify-end gap-2">
               <Boton

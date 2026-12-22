@@ -1,6 +1,7 @@
 import type { CategoriaGasto, MedioPagoGasto, Prisma } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { diaDelNegocio, esDiaValido, inicioYFinDelDia, sumarDias } from "@/lib/fecha";
 
 import { CATEGORIAS_GASTO, MEDIOS_GASTO } from "./tipos";
@@ -42,41 +43,50 @@ export type FiltroGastos = {
 };
 
 /**
- * Arma el filtro a partir de los parámetros de la URL. El empleado solo ve los
- * gastos de caja de su sucursal de los últimos `DIAS_EMPLEADO` días, y los
- * parámetros que mande para salir de eso se ignoran.
+ * Arma el filtro a partir de los parámetros de la URL. Cada permiso abre una
+ * parte, y los parámetros que se manden para salir de lo permitido se ignoran:
+ * - sin `alcance.historial`, solo los últimos `DIAS_EMPLEADO` días;
+ * - sin `alcance.todas_sucursales`, solo su sucursal;
+ * - sin `gastos.gestionar`, solo gastos de caja, sin filtros de concepto ni medio.
  */
 export function filtroDeGastos(
   usuario: UsuarioActivo,
   parametros: Readonly<Record<string, string>>,
   hoy: string = diaDelNegocio(),
 ): FiltroGastos {
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const historial = tiene(usuario, "alcance.historial");
+  const todas = tiene(usuario, "alcance.todas_sucursales");
+  const gestiona = tiene(usuario, "gastos.gestionar");
 
-  const desde = esAdmin
+  const desde = historial
     ? esDiaValido(parametros.desde ?? "")
       ? parametros.desde!
       : `${hoy.slice(0, 8)}01`
     : sumarDias(hoy, -DIAS_EMPLEADO);
-  const hasta = esAdmin && esDiaValido(parametros.hasta ?? "") ? parametros.hasta! : hoy;
-  const sucursal = esAdmin ? (parametros.sucursal ?? "") : "";
-  const categoria = CATEGORIAS_GASTO.find((c) => c === parametros.categoria) ?? null;
+  const hasta = historial && esDiaValido(parametros.hasta ?? "") ? parametros.hasta! : hoy;
+  const sucursal = todas ? (parametros.sucursal ?? "") : "";
+  const categoria = gestiona
+    ? (CATEGORIAS_GASTO.find((c) => c === parametros.categoria) ?? null)
+    : null;
   const conceptoId =
-    esAdmin && /^\d{1,9}$/.test(parametros.concepto ?? "") ? Number(parametros.concepto) : null;
-  const medio = esAdmin ? (MEDIOS_GASTO.find((m) => m === parametros.medio) ?? null) : null;
-  const incluirAnulados = !esAdmin || parametros.anulados === "1";
+    gestiona && /^\d{1,9}$/.test(parametros.concepto ?? "") ? Number(parametros.concepto) : null;
+  const medio = gestiona ? (MEDIOS_GASTO.find((m) => m === parametros.medio) ?? null) : null;
+  const incluirAnulados = !gestiona || parametros.anulados === "1";
 
   const base: Prisma.GastoWhereInput = {
     fecha: { gte: inicioYFinDelDia(desde).inicio, lt: inicioYFinDelDia(hasta).fin },
   };
-  if (esAdmin) {
+  if (todas) {
     if (sucursal === "general") base.sucursalId = null;
     else if (/^\d{1,9}$/.test(sucursal)) base.sucursalId = Number(sucursal);
+  } else {
+    base.sucursalId = usuario.sucursalId;
+  }
+  if (gestiona) {
     if (categoria) base.concepto = { categoria };
     if (conceptoId) base.conceptoId = conceptoId;
     if (medio) base.medioPago = medio;
   } else {
-    base.sucursalId = usuario.sucursalId;
     base.medioPago = "EFECTIVO_CAJA";
   }
   const where: Prisma.GastoWhereInput = { ...base, ...(incluirAnulados ? {} : { anulado: false }) };

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { EncabezadoPagina, EstadoVacio, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { textoMonto } from "@/lib/calculos";
 import { esperadosActuales } from "@/lib/cierres/calcular";
 import { saldoDeProveedor } from "@/lib/compras/saldo";
@@ -16,10 +16,10 @@ import { FormularioPago } from "./formulario-pago";
 export const metadata: Metadata = { title: "Pago a proveedor | Inversiones Ferrera" };
 
 export default async function PagoProveedorPage({ params }: { params: Promise<{ id: string }> }) {
-  // La ruta ya es solo de administrador (middleware); igual se confirma contra la base.
+  // La ruta ya exige `proveedores.pagar` (middleware); igual se confirma contra la base.
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  if (usuario.rol !== "ADMINISTRADOR") notFound();
+  if (!tiene(usuario, "proveedores.pagar")) notFound();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
 

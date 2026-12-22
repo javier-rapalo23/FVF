@@ -34,7 +34,7 @@ function textoEfecto(efecto: EfectoAnulacion) {
   }
 }
 
-/** Anulación del gasto. Solo se renderiza para el administrador. */
+/** Anulación del gasto. Solo se renderiza con `gastos.anular`. */
 export function AnularGasto({ gastoId, efecto }: { gastoId: number; efecto: EfectoAnulacion }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);

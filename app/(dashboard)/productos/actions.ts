@@ -4,7 +4,7 @@ import type { ClasificacionFiscal, UnidadVenta } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { exigirAdministrador } from "@/lib/acceso";
+import { exigirPermiso } from "@/lib/acceso";
 import { CLASIFICACIONES } from "@/lib/fiscal/catalogos";
 import {
   campoDuplicado,
@@ -47,7 +47,7 @@ async function persistirProducto(
   id: number | null,
   datos: FormData,
 ): Promise<{ estado: EstadoFormulario } | { nombre: string }> {
-  await exigirAdministrador();
+  await exigirPermiso("productos.editar");
 
   const f = leerFormulario(datos);
   const unidadVenta = f.opcion("unidadVenta", UNIDADES);

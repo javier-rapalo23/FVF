@@ -81,6 +81,7 @@ export function TablaInventario({
   usuarioId,
   consultaSucursal,
   totalVisible,
+  ajusta,
 }: {
   filas: FilaInventario[];
   sucursalId: number;
@@ -88,6 +89,8 @@ export function TablaInventario({
   /** `?sucursal=…` para el enlace al historial, si el administrador eligió una. */
   consultaSucursal: string;
   totalVisible: string;
+  /** Permiso `inventario.ajustar`: sin él, el stock es solo de consulta. */
+  ajusta: boolean;
 }) {
   const router = useRouter();
   const clave = claveBorrador(usuarioId, sucursalId);
@@ -220,7 +223,7 @@ export function TablaInventario({
             </>
           ) : null}
         </p>
-        {modoConteo ? null : (
+        {modoConteo || !ajusta ? null : (
           <Boton
             onClick={() => {
               setAviso(null);
@@ -368,26 +371,30 @@ export function TablaInventario({
                   </div>
                 ) : (
                   <div className="flex justify-end gap-1">
-                    <Boton
-                      tamano="sm"
-                      variante="fantasma"
-                      onClick={() => {
-                        setAviso(null);
-                        setDialogo({ tipo: "CONTEO", fila });
-                      }}
-                    >
-                      Contar
-                    </Boton>
-                    <Boton
-                      tamano="sm"
-                      variante="fantasma"
-                      onClick={() => {
-                        setAviso(null);
-                        setDialogo({ tipo: "MERMA", fila });
-                      }}
-                    >
-                      Merma
-                    </Boton>
+                    {ajusta ? (
+                      <>
+                        <Boton
+                          tamano="sm"
+                          variante="fantasma"
+                          onClick={() => {
+                            setAviso(null);
+                            setDialogo({ tipo: "CONTEO", fila });
+                          }}
+                        >
+                          Contar
+                        </Boton>
+                        <Boton
+                          tamano="sm"
+                          variante="fantasma"
+                          onClick={() => {
+                            setAviso(null);
+                            setDialogo({ tipo: "MERMA", fila });
+                          }}
+                        >
+                          Merma
+                        </Boton>
+                      </>
+                    ) : null}
                     <Link
                       href={historial(fila.id)}
                       className={clasesBoton("fantasma", "sm", "hidden sm:inline-flex")}

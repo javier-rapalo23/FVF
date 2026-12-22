@@ -43,7 +43,7 @@ export function PanelCobro({
   onRecibido,
   vuelto,
   credito,
-  esAdmin,
+  autorizaExceso,
   motivoBloqueo,
   enviando,
   error,
@@ -64,7 +64,8 @@ export function PanelCobro({
   vuelto: Prisma.Decimal | null;
   /** Solo cuando la venta fiado supera el límite del cliente. */
   credito: EstadoCredito;
-  esAdmin: boolean;
+  /** Permiso `ventas.exceder_credito`: cobra igual, con confirmación. */
+  autorizaExceso: boolean;
   motivoBloqueo: string | null;
   enviando: boolean;
   error: ErrorCobro;
@@ -172,7 +173,7 @@ export function PanelCobro({
         <div
           className={[
             "rounded-lg px-3.5 py-3 text-[12px] leading-relaxed",
-            esAdmin ? "bg-alerta-fondo text-alerta-tinta" : "bg-peligro-fondo text-peligro-tinta",
+            autorizaExceso ? "bg-alerta-fondo text-alerta-tinta" : "bg-peligro-fondo text-peligro-tinta",
           ].join(" ")}
         >
           <p className="font-medium">
@@ -182,9 +183,9 @@ export function PanelCobro({
             Saldo {formatoMoneda(credito.saldo)} · límite {formatoMoneda(credito.limite)}
           </p>
           <p className="mt-1">
-            {esAdmin
+            {autorizaExceso
               ? "Al cobrar se te va a pedir confirmación."
-              : "No se puede cobrar fiado. Pedí autorización al administrador o elegí otro método."}
+              : "No se puede cobrar fiado. Pedí autorización o elegí otro método."}
           </p>
         </div>
       ) : null}

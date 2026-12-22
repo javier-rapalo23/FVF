@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { exigirAdministrador } from "@/lib/acceso";
+import { exigirPermiso } from "@/lib/acceso";
 import { esRelacionInvalida, leerFormulario, type EstadoFormulario } from "@/lib/formulario";
 import { prisma } from "@/lib/prisma";
 
@@ -13,7 +13,7 @@ export async function guardarProveedor(
   _previo: EstadoFormulario,
   datos: FormData,
 ): Promise<EstadoFormulario> {
-  await exigirAdministrador();
+  await exigirPermiso("proveedores.editar");
 
   const f = leerFormulario(datos);
   const proveedor = {

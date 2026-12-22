@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
@@ -28,6 +29,7 @@ import {
   OPCIONES_ESTADO,
   type ParametrosBusqueda,
 } from "@/lib/listados";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 import { NuevoProducto } from "./_components/nuevo-producto";
@@ -43,6 +45,11 @@ export default async function ProductosPage({
 }: {
   searchParams: ParametrosBusqueda;
 }) {
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
+  // Con solo `productos.ver` el listado es de consulta: sin alta ni edición.
+  const edita = tiene(usuario, "productos.editar");
+
   const parametros = await leerParametros(searchParams);
   const { q = "", categoria = "", estado = "" } = parametros;
 
@@ -96,7 +103,7 @@ export default async function ProductosPage({
       <EncabezadoPagina
         titulo="Productos"
         descripcion="Catálogo, precios minorista y mayorista, y vencimientos. Lo inactivo no aparece en caja."
-        acciones={<NuevoProducto {...alta} />}
+        acciones={edita ? <NuevoProducto {...alta} /> : null}
       />
 
       <Pestanas items={PESTANAS_PRODUCTOS} activa="/productos" />
@@ -107,7 +114,7 @@ export default async function ProductosPage({
         <EstadoVacio
           icono="productos"
           titulo="Todavía no hay productos"
-          accion={<NuevoProducto {...alta} texto="Cargar el primero" />}
+          accion={edita ? <NuevoProducto {...alta} texto="Cargar el primero" /> : null}
         >
           Sin productos no se puede vender ni comprar: es lo primero que hay que cargar.
         </EstadoVacio>
@@ -144,7 +151,7 @@ export default async function ProductosPage({
                   { label: "Mayorista", derecha: true },
                   { label: "Stock", derecha: true, ocultaMovil: true },
                   { label: "Vence", ocultaMovil: true },
-                  { label: "Acciones", derecha: true },
+                  ...(edita ? [{ label: "Acciones", derecha: true }] : []),
                 ]}
               >
                 {productos.map((producto) => {
@@ -159,12 +166,16 @@ export default async function ProductosPage({
                         {producto.idInterno}
                       </Celda>
                       <Celda>
-                        <Link
-                          href={`/productos/${producto.id}`}
-                          className="font-medium underline-offset-2 hover:underline"
-                        >
-                          {producto.nombre}
-                        </Link>
+                        {edita ? (
+                          <Link
+                            href={`/productos/${producto.id}`}
+                            className="font-medium underline-offset-2 hover:underline"
+                          >
+                            {producto.nombre}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{producto.nombre}</span>
+                        )}
                         <span className="mt-0.5 flex items-center gap-2 text-[11px] text-tinta-suave">
                           <span>por {sufijoUnidad(producto.unidadVenta)}</span>
                           {producto.codigoBarras ? (
@@ -192,16 +203,18 @@ export default async function ProductosPage({
                       <Celda ocultaMovil>
                         <Vencimiento fecha={producto.fechaVencimiento} />
                       </Celda>
-                      <Celda derecha>
-                        <Link
-                          href={`/productos/${producto.id}`}
-                          className={clasesBoton("fantasma", "sm")}
-                          aria-label={`Editar ${producto.nombre}`}
-                        >
-                          <Icono nombre="editar" tamano={15} />
-                          Editar
-                        </Link>
-                      </Celda>
+                      {edita ? (
+                        <Celda derecha>
+                          <Link
+                            href={`/productos/${producto.id}`}
+                            className={clasesBoton("fantasma", "sm")}
+                            aria-label={`Editar ${producto.nombre}`}
+                          >
+                            <Icono nombre="editar" tamano={15} />
+                            Editar
+                          </Link>
+                        </Celda>
+                      ) : null}
                     </Fila>
                   );
                 })}

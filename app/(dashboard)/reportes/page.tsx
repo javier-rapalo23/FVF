@@ -37,7 +37,7 @@ const PRODUCTOS_TABLERO = 10;
 
 /**
  * Tablero de ventas del administrador (sección 5.1 de Especificacion_Reportes.md).
- * Solo administrador: lo resuelve el middleware con `lib/permissions.ts`.
+ * Exige `reportes.ver`: lo resuelve el middleware con `lib/permisos.ts`.
  */
 export default async function ReportesPage({ searchParams }: { searchParams: ParametrosBusqueda }) {
   const parametros = await leerParametros(searchParams);

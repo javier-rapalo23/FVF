@@ -1,6 +1,7 @@
 import { Prisma, type MedioPagoGasto } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { aDecimal } from "@/lib/calculos";
 import { DIAS_ATRAS_COMPRA } from "@/lib/config";
 import { diaDelNegocio, esDiaValido, mediodiaDelDia, sumarDias } from "@/lib/fecha";
@@ -49,7 +50,8 @@ export function validarDiaGasto(dia: string, hoy: string = diaDelNegocio()): str
 /**
  * Sucursal del gasto (sección 3.4 de la especificación):
  * - de caja: la del usuario si tiene una; si no, la elegida, o la única que haya;
- * - de otro medio: la elegida o ninguna (gasto general). Solo administrador.
+ * - de otro medio: la elegida o ninguna (gasto general).
+ * Sin `alcance.todas_sucursales`, cualquier gasto queda en la sucursal del usuario.
  */
 async function resolverSucursal(
   usuario: UsuarioActivo,
@@ -66,11 +68,17 @@ async function resolverSucursal(
     }
     return usuario.sucursalId;
   }
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorGasto(
-      "SUCURSAL_REQUERIDA",
-      "Tu usuario no tiene una sucursal asignada. Pedile al administrador que te asigne una.",
-    );
+  if (!tiene(usuario, "alcance.todas_sucursales")) {
+    if (usuario.sucursalId === null) {
+      throw new ErrorGasto(
+        "SUCURSAL_REQUERIDA",
+        "Tu usuario no tiene una sucursal asignada. Pedile al administrador que te asigne una.",
+      );
+    }
+    if (solicitada !== null && solicitada !== usuario.sucursalId) {
+      throw new ErrorGasto("SIN_PERMISO", "Solo podés registrar gastos de tu sucursal.", "sucursalId");
+    }
+    return usuario.sucursalId;
   }
 
   const sucursales = await prisma.sucursal.findMany({ select: { id: true }, orderBy: { id: "asc" } });
@@ -111,8 +119,11 @@ export async function registrarGasto(
   if (!PATRON_UUID.test(datos.claveIdempotencia)) {
     throw new ErrorGasto("SIN_PERMISO", "El formulario no es válido. Recargá la página.");
   }
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
-  if (!esAdmin && datos.medioPago !== "EFECTIVO_CAJA") {
+  const gestiona = tiene(usuario, "gastos.gestionar");
+  if (!gestiona && !tiene(usuario, "gastos.registrar_caja")) {
+    throw new ErrorGasto("SIN_PERMISO", "Tu usuario no tiene permiso para registrar gastos.");
+  }
+  if (!gestiona && datos.medioPago !== "EFECTIVO_CAJA") {
     throw new ErrorGasto(
       "MEDIO_NO_PERMITIDO",
       "Solo podés registrar gastos pagados con el efectivo de la caja.",
@@ -171,8 +182,8 @@ export async function registrarGasto(
   // Un gasto ligado a un fijo lo marca como registrado en el mes: tiene que
   // ser de su mismo concepto, o el resumen daría por pagado algo que no lo está.
   if (datos.gastoFijoId !== null) {
-    if (!esAdmin) {
-      throw new ErrorGasto("SIN_PERMISO", "Solo el administrador registra gastos fijos.");
+    if (!gestiona) {
+      throw new ErrorGasto("SIN_PERMISO", "Tu usuario no tiene permiso para registrar gastos fijos.");
     }
     const fijo = await prisma.gastoFijo.findUnique({
       where: { id: datos.gastoFijoId },
@@ -229,8 +240,8 @@ export async function corregirGasto(
   gastoId: number,
   datos: { conceptoId: number; descripcion: string; numeroComprobante: string | null },
 ): Promise<void> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorGasto("SIN_PERMISO", "Solo el administrador corrige gastos.");
+  if (!tiene(usuario, "gastos.gestionar")) {
+    throw new ErrorGasto("SIN_PERMISO", "Tu usuario no tiene permiso para corregir gastos.");
   }
   const descripcion = datos.descripcion.trim();
   if (descripcion.length < MINIMO_DESCRIPCION || descripcion.length > MAXIMO_DESCRIPCION) {

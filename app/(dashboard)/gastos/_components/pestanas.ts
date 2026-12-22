@@ -1,6 +1,6 @@
 /**
  * Sub-navegación del módulo para el administrador: resumen, gastos fijos y
- * conceptos viven dentro de Gastos, cada uno con su permiso en `lib/permissions.ts`.
+ * conceptos viven dentro de Gastos, cada uno con su regla de ruta en `lib/permisos.ts`.
  */
 export const PESTANAS_GASTOS = [
   { href: "/gastos", label: "Gastos" },

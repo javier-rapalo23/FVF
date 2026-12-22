@@ -1,4 +1,3 @@
-import type { Rol } from "@prisma/client";
 
 import type { RespuestaError, RespuestaVenta } from "@/lib/ventas/tipos";
 
@@ -24,7 +23,8 @@ const REINTENTO_BASE_MS = 5_000;
 const REINTENTO_MAXIMO_MS = 5 * 60_000;
 const CANDADO = "ferrera-sincronizacion";
 
-type Contexto = { usuarioId: number; rol: Rol };
+/** `sincronizaAjenas`: permiso `ventas.sincronizar_ajenas` del rol. */
+type Contexto = { usuarioId: number; sincronizaAjenas: boolean };
 type Resultado = "seguir" | "detener";
 
 let contexto: Contexto | null = null;
@@ -99,8 +99,8 @@ async function recorrer(forzar: boolean): Promise<void> {
   for (const venta of await listarPendientes()) {
     // Las que están en ERROR esperan a que alguien las revise.
     if (venta.estado !== "PENDIENTE") continue;
-    // La venta de otro vendedor la sincroniza él o un administrador.
-    if (ctx.rol !== "ADMINISTRADOR" && venta.usuarioId !== ctx.usuarioId) continue;
+    // La venta de otro vendedor la sincroniza él o alguien con permiso.
+    if (!ctx.sincronizaAjenas && venta.usuarioId !== ctx.usuarioId) continue;
     // Orden de llegada: si la primera tiene que esperar, las demás también.
     if (!forzar && venta.proximoIntento > Date.now()) break;
 

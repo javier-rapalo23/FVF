@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
@@ -16,6 +17,7 @@ import {
   OPCIONES_ESTADO,
   type ParametrosBusqueda,
 } from "@/lib/listados";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -27,6 +29,11 @@ export default async function ProveedoresPage({
 }: {
   searchParams: ParametrosBusqueda;
 }) {
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
+  // Sin `proveedores.editar` el listado es de consulta: sin alta ni edición.
+  const edita = tiene(usuario, "proveedores.editar");
+
   const parametros = await leerParametros(searchParams);
   const { q = "", estado = "" } = parametros;
 
@@ -67,10 +74,12 @@ export default async function ProveedoresPage({
         titulo="Proveedores"
         descripcion="A quién se le compra la mercadería. Las compras y la cuenta por pagar se cargan en sus propios módulos."
         acciones={
-          <Link href="/proveedores/nuevo" className={clasesBoton("primario")}>
-            <Icono nombre="mas" tamano={16} />
-            Nuevo proveedor
-          </Link>
+          edita ? (
+            <Link href="/proveedores/nuevo" className={clasesBoton("primario")}>
+              <Icono nombre="mas" tamano={16} />
+              Nuevo proveedor
+            </Link>
+          ) : null
         }
       />
 
@@ -81,9 +90,11 @@ export default async function ProveedoresPage({
           icono="proveedores"
           titulo="Todavía no hay proveedores"
           accion={
-            <Link href="/proveedores/nuevo" className={clasesBoton("primario")}>
-              Cargar el primero
-            </Link>
+            edita ? (
+              <Link href="/proveedores/nuevo" className={clasesBoton("primario")}>
+                Cargar el primero
+              </Link>
+            ) : null
           }
         >
           Hace falta al menos uno para registrar compras de mercadería.
@@ -109,7 +120,7 @@ export default async function ProveedoresPage({
                   { label: "Productos", derecha: true, ocultaMovil: true },
                   { label: "Compras", derecha: true, ocultaMovil: true },
                   { label: "Saldo por pagar", derecha: true },
-                  { label: "Acciones", derecha: true },
+                  ...(edita ? [{ label: "Acciones", derecha: true }] : []),
                 ]}
               >
                 {proveedores.map((proveedor) => (
@@ -135,16 +146,18 @@ export default async function ProveedoresPage({
                       {proveedor._count.compras}
                     </Celda>
                     <SaldoCelda saldo={saldos.get(proveedor.id)?.toString() ?? "0"} />
-                    <Celda derecha>
-                      <Link
-                        href={`/proveedores/${proveedor.id}/editar`}
-                        className={clasesBoton("fantasma", "sm")}
-                        aria-label={`Editar ${proveedor.nombre}`}
-                      >
-                        <Icono nombre="editar" tamano={15} />
-                        Editar
-                      </Link>
-                    </Celda>
+                    {edita ? (
+                      <Celda derecha>
+                        <Link
+                          href={`/proveedores/${proveedor.id}/editar`}
+                          className={clasesBoton("fantasma", "sm")}
+                          aria-label={`Editar ${proveedor.nombre}`}
+                        >
+                          <Icono nombre="editar" tamano={15} />
+                          Editar
+                        </Link>
+                      </Celda>
+                    ) : null}
                   </Fila>
                 ))}
               </Tabla>

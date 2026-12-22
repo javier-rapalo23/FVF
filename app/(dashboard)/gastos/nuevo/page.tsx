@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 
 import { clasesBoton } from "@/components/ui/boton";
 import { EncabezadoPagina, EstadoVacio, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { esperadosActuales } from "@/lib/cierres/calcular";
 import { DIAS_ATRAS_COMPRA } from "@/lib/config";
 import { diaDelNegocio, diasDelMes, sumarDias } from "@/lib/fecha";
@@ -22,7 +22,8 @@ export const metadata: Metadata = { title: "Nuevo gasto | Inversiones Ferrera" }
 export default async function NuevoGastoPage({ searchParams }: { searchParams: ParametrosBusqueda }) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const gestiona = tiene(usuario, "gastos.gestionar");
+  const todas = tiene(usuario, "alcance.todas_sucursales");
   const parametros = await leerParametros(searchParams);
   const hoy = diaDelNegocio();
 
@@ -30,9 +31,9 @@ export default async function NuevoGastoPage({ searchParams }: { searchParams: P
     <>
       <Volver href="/gastos">Gastos</Volver>
       <EncabezadoPagina
-        titulo={esAdmin ? "Nuevo gasto" : "Gasto de caja"}
+        titulo={gestiona ? "Nuevo gasto" : "Gasto de caja"}
         descripcion={
-          esAdmin
+          gestiona
             ? "Lo que se pagó y no es mercadería que entra al stock: servicios, salarios, fletes, bolsas."
             : "Algo que pagaste con el efectivo de la caja: un flete, hielo, bolsas."
         }
@@ -40,7 +41,7 @@ export default async function NuevoGastoPage({ searchParams }: { searchParams: P
     </>
   );
 
-  if (!esAdmin && usuario.sucursalId === null) {
+  if (!todas && usuario.sucursalId === null) {
     return (
       <section>
         {encabezado}
@@ -51,9 +52,9 @@ export default async function NuevoGastoPage({ searchParams }: { searchParams: P
     );
   }
 
-  // Registrar desde un gasto fijo (Etapa 2, solo administrador): la plantilla
+  // Registrar desde un gasto fijo (Etapa 2, con `gastos.gestionar`): la plantilla
   // carga concepto, descripción, medio, sucursal y el monto estimado.
-  const fijoId = esAdmin && /^\d{1,9}$/.test(parametros.fijo ?? "") ? Number(parametros.fijo) : null;
+  const fijoId = gestiona && /^\d{1,9}$/.test(parametros.fijo ?? "") ? Number(parametros.fijo) : null;
   const fijo = fijoId
     ? await prisma.gastoFijo.findUnique({
         where: { id: fijoId },
@@ -114,9 +115,9 @@ export default async function NuevoGastoPage({ searchParams }: { searchParams: P
   ]);
   const sucursalPropia = sucursales.find((s) => s.id === usuario.sucursalId) ?? null;
 
-  // Efectivo que debería haber ahora en cada caja, para el aviso del
-  // administrador. Nunca se calcula para el empleado (conteo a ciegas).
-  const esperados = esAdmin
+  // Efectivo que debería haber ahora en cada caja, para el aviso de quien
+  // revisa cierres. Nunca se calcula para el cajero (conteo a ciegas).
+  const esperados = tiene(usuario, "cierres.revisar")
     ? await esperadosActuales(prisma, (sucursalPropia ? [sucursalPropia] : sucursales).map((s) => s.id))
     : null;
 
@@ -125,7 +126,7 @@ export default async function NuevoGastoPage({ searchParams }: { searchParams: P
       {encabezado}
       {conceptos.length === 0 ? (
         <EstadoVacio icono="gastos" titulo="No hay conceptos activos">
-          {esAdmin
+          {gestiona
             ? "Activá o creá un concepto en la pestaña Conceptos para poder registrar gastos."
             : "Pedile al administrador que active los conceptos de gasto."}
         </EstadoVacio>
@@ -134,9 +135,9 @@ export default async function NuevoGastoPage({ searchParams }: { searchParams: P
           // La clave nace con la página: un doble envío del mismo formulario no duplica el gasto.
           claveIdempotencia={randomUUID()}
           conceptos={conceptos}
-          esAdmin={esAdmin}
+          eligeMedio={gestiona}
           sucursalPropia={sucursalPropia}
-          sucursales={esAdmin ? sucursales : []}
+          sucursales={todas ? sucursales : []}
           esperados={esperados}
           hoy={hoy}
           diaInicial={diaInicial}

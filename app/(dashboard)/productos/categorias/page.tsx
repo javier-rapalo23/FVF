@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { EncabezadoPagina, EstadoVacio, Pestanas } from "@/components/ui/pagina";
 import { Tabla } from "@/components/ui/tabla";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 import { PESTANAS_PRODUCTOS } from "../_components/pestanas";
@@ -12,6 +14,10 @@ export const metadata: Metadata = {
 };
 
 export default async function CategoriasPage() {
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
+  const edita = tiene(usuario, "productos.editar");
+
   const categorias = await prisma.categoria.findMany({
     select: { id: true, nombre: true, _count: { select: { productos: true } } },
     orderBy: { nombre: "asc" },
@@ -26,18 +32,18 @@ export default async function CategoriasPage() {
 
       <Pestanas items={PESTANAS_PRODUCTOS} activa="/productos/categorias" />
 
-      <NuevaCategoria />
+      {edita ? <NuevaCategoria /> : null}
 
       {categorias.length === 0 ? (
         <EstadoVacio icono="productos" titulo="Todavía no hay categorías">
-          Creá la primera con el campo de arriba.
+          {edita ? "Creá la primera con el campo de arriba." : "Todavía no se cargó ninguna."}
         </EstadoVacio>
       ) : (
         <Tabla
           columnas={[
             { label: "Nombre" },
             { label: "Productos", derecha: true },
-            { label: "Acciones", derecha: true },
+            ...(edita ? [{ label: "Acciones", derecha: true }] : []),
           ]}
         >
           {categorias.map((categoria) => (
@@ -46,6 +52,7 @@ export default async function CategoriasPage() {
               id={categoria.id}
               nombre={categoria.nombre}
               productos={categoria._count.productos}
+              edita={edita}
             />
           ))}
         </Tabla>

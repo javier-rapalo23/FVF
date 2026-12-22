@@ -10,7 +10,7 @@ import { AlertaFormulario } from "@/components/ui/formulario";
 
 import { revisarCierreAccion } from "../actions";
 
-/** Revisión del administrador. Solo se renderiza para él. */
+/** Revisión de un cierre. Solo se renderiza con `cierres.revisar`. */
 export function RevisarCierre({ cierreId }: { cierreId: number }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);

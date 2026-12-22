@@ -24,7 +24,7 @@ export default async function FiscalPage() {
     <section>
       <EncabezadoPagina
         titulo="Facturación"
-        descripcion="Facturación fiscal del SAR: datos del emisor, cuándo se emite y quién emite. Es opcional: si el negocio factura por aparte, queda apagada."
+        descripcion="Facturación fiscal del SAR: datos del emisor y cuándo se emite. Es opcional: si el negocio factura por aparte, queda apagada."
         meta={
           configuracion.facturacionActiva ? (
             <Etiqueta tono="exito">Encendida</Etiqueta>
@@ -41,7 +41,6 @@ export default async function FiscalPage() {
         inicial={{
           facturacionActiva: configuracion.facturacionActiva,
           modoEmision: configuracion.modoEmision,
-          cajeroPuedeEmitir: configuracion.cajeroPuedeEmitir,
           clasificacionPorOmision: configuracion.clasificacionPorOmision,
           razonSocial: configuracion.razonSocial ?? "",
           nombreComercial: configuracion.nombreComercial ?? "",

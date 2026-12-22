@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { Pestanas } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, tieneAlguno } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 import { AtajoEnLinea } from "./_components/atajo-en-linea";
@@ -15,10 +15,10 @@ export default async function CajaPage() {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
 
-  // Solo un administrador sin sucursal fija elige dónde vende. El catálogo y
-  // los productos los trae la propia pantalla desde /api/caja/catalogo.
+  // Solo quien ve todas las sucursales y no tiene una fija elige dónde vende.
+  // El catálogo y los productos los trae la propia pantalla desde /api/caja/catalogo.
   const sucursales =
-    usuario.rol === "ADMINISTRADOR" && usuario.sucursalId === null
+    tiene(usuario, "alcance.todas_sucursales") && usuario.sucursalId === null
       ? await prisma.sucursal.findMany({
           select: { id: true, nombre: true },
           orderBy: { id: "asc" },
@@ -32,12 +32,20 @@ export default async function CajaPage() {
           <Pestanas items={PESTANAS_CAJA} activa="/caja" />
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
-          <AtajoEnLinea href="/caja/abonos/nuevo" icono="clientes" texto="Registrar abono" accion="un abono" />
-          <AtajoEnLinea href="/gastos/nuevo" icono="gastos" texto="Registrar gasto" accion="un gasto" />
+          {tiene(usuario, "cuentas.abonar") ? (
+            <AtajoEnLinea href="/caja/abonos/nuevo" icono="clientes" texto="Registrar abono" accion="un abono" />
+          ) : null}
+          {tieneAlguno(usuario, ["gastos.registrar_caja", "gastos.gestionar"]) ? (
+            <AtajoEnLinea href="/gastos/nuevo" icono="gastos" texto="Registrar gasto" accion="un gasto" />
+          ) : null}
         </div>
       </div>
       <PantallaCaja
-        usuario={{ id: usuario.id, rol: usuario.rol, nombre: usuario.nombre }}
+        usuario={{
+          id: usuario.id,
+          nombre: usuario.nombre,
+          autorizaExceso: tiene(usuario, "ventas.exceder_credito"),
+        }}
         sucursales={sucursales}
       />
     </section>

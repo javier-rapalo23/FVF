@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { clasesBoton } from "@/components/ui/boton";
 import { Icono } from "@/components/ui/icono";
 import { Tarjeta, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, veSucursal } from "@/lib/acceso";
 import { textoMonto } from "@/lib/calculos";
 import { efectoAnulacion } from "@/lib/cuentas/anular";
 import { saldoDespuesDeAbono } from "@/lib/cuentas/estado-cuenta";
@@ -56,16 +56,12 @@ export default async function AbonoPage({
       sucursal: { select: { nombre: true } },
     },
   });
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
-  // Un empleado solo ve los abonos de su sucursal.
-  if (
-    !abono ||
-    abono.tipo !== "ABONO" ||
-    (!esAdmin && (abono.sucursalId === null || abono.sucursalId !== usuario.sucursalId))
-  ) {
+  // Sin alcance a todas las sucursales, solo los abonos de la suya.
+  if (!abono || abono.tipo !== "ABONO" || !veSucursal(usuario, abono.sucursalId)) {
     notFound();
   }
 
+  const veClientes = tiene(usuario, "clientes.ver");
   const { imprimir } = await leerParametros(searchParams);
   const saldoPendiente = await saldoDespuesDeAbono(abono.clienteId, abono.id);
   const medio = abono.medioPago ? NOMBRE_MEDIO_ABONO[abono.medioPago] : "—";
@@ -76,18 +72,20 @@ export default async function AbonoPage({
       <style>{"@media print { @page { margin: 4mm; } }"}</style>
 
       <div className="no-imprimir">
-        <Volver href={esAdmin ? `/clientes/${abono.clienteId}` : "/caja"}>
-          {esAdmin ? abono.cliente.nombre : "Caja"}
+        <Volver href={veClientes ? `/clientes/${abono.clienteId}` : "/caja"}>
+          {veClientes ? abono.cliente.nombre : "Caja"}
         </Volver>
         <div className="flex flex-wrap items-center justify-between gap-3 pb-5">
           <h1 className="cifras text-[22px] font-semibold tracking-[-0.02em] text-tinta">
             Abono N° {abono.id}
           </h1>
           <div className="flex items-center gap-2">
-            <Link href="/caja/abonos/nuevo" className={clasesBoton("secundario")}>
-              Registrar otro
-            </Link>
-            {esAdmin && !abono.anulado ? (
+            {tiene(usuario, "cuentas.abonar") ? (
+              <Link href="/caja/abonos/nuevo" className={clasesBoton("secundario")}>
+                Registrar otro
+              </Link>
+            ) : null}
+            {tiene(usuario, "cuentas.anular_abono") && !abono.anulado ? (
               <AnularMovimiento
                 movimiento="abono"
                 id={abono.id}

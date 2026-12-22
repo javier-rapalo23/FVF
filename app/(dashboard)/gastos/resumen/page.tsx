@@ -38,7 +38,7 @@ function parte(valor: Prisma.Decimal, total: Prisma.Decimal): number {
   return total.isZero() ? 0 : valor.div(total).mul(100).toNumber();
 }
 
-/** Solo administrador: la ruta tiene su propio permiso en `lib/permissions.ts`. */
+/** Exige `gastos.gestionar`: la ruta tiene su propia regla en `lib/permisos.ts`. */
 export default async function ResumenGastosPage({ searchParams }: { searchParams: ParametrosBusqueda }) {
   const parametros = await leerParametros(searchParams);
   const hoy = diaDelNegocio();

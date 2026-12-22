@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, tieneAlguno } from "@/lib/acceso";
 import { textoMonto } from "@/lib/calculos";
 import { armarCsv } from "@/lib/csv";
 import { fecha } from "@/lib/formato";
@@ -31,7 +31,10 @@ const ENCABEZADO = [
 export async function GET(request: Request) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  if (usuario.rol !== "ADMINISTRADOR" && usuario.sucursalId === null) {
+  if (!tieneAlguno(usuario, ["gastos.registrar_caja", "gastos.gestionar"])) {
+    return new Response("Tu usuario no tiene permiso para ver gastos.", { status: 403 });
+  }
+  if (!tiene(usuario, "alcance.todas_sucursales") && usuario.sucursalId === null) {
     return new Response("Tu usuario no tiene una sucursal asignada.", { status: 403 });
   }
 

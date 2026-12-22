@@ -10,7 +10,7 @@ import { Etiqueta } from "@/components/ui/etiqueta";
 import { Icono } from "@/components/ui/icono";
 import { EncabezadoPagina, EstadoVacio, Pestanas, Tarjeta } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { aDecimal } from "@/lib/calculos";
 import { diaDelNegocio } from "@/lib/fecha";
 import { fecha, formatoMoneda } from "@/lib/formato";
@@ -33,7 +33,9 @@ const POR_PAGINA = 50;
 export default async function GastosPage({ searchParams }: { searchParams: ParametrosBusqueda }) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const historial = tiene(usuario, "alcance.historial");
+  const todas = tiene(usuario, "alcance.todas_sucursales");
+  const gestiona = tiene(usuario, "gastos.gestionar");
 
   const parametros = await leerParametros(searchParams);
   const hoy = diaDelNegocio();
@@ -42,22 +44,22 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
   const nuevoGasto = (
     <Link href="/gastos/nuevo" className={clasesBoton("primario")}>
       <Icono nombre="mas" tamano={16} />
-      {esAdmin ? "Nuevo gasto" : "Registrar gasto de caja"}
+      {gestiona ? "Nuevo gasto" : "Registrar gasto de caja"}
     </Link>
   );
   const encabezado = (
     <EncabezadoPagina
       titulo="Gastos"
       descripcion={
-        esAdmin
+        gestiona
           ? "Lo que se paga y no es mercadería que entra al stock. Los gastos pagados con el efectivo de la caja se descuentan en el cierre."
-          : `Gastos pagados con el efectivo de la caja de tu sucursal, de los últimos ${DIAS_EMPLEADO} días. Se descuentan en el próximo cierre.`
+          : `Gastos pagados con el efectivo de la caja${todas ? "" : " de tu sucursal"}${historial ? "" : `, de los últimos ${DIAS_EMPLEADO} días`}. Se descuentan en el próximo cierre.`
       }
-      acciones={esAdmin || usuario.sucursalId !== null ? nuevoGasto : null}
+      acciones={todas || usuario.sucursalId !== null ? nuevoGasto : null}
     />
   );
 
-  if (!esAdmin && usuario.sucursalId === null) {
+  if (!todas && usuario.sucursalId === null) {
     return (
       <section>
         {encabezado}
@@ -102,11 +104,14 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
       select: { id: true, nombre: true, categoria: true },
       orderBy: { nombre: "asc" },
     }),
-    esAdmin
+    todas
       ? prisma.sucursal.findMany({ select: { id: true, nombre: true }, orderBy: { id: "asc" } })
       : [],
     prisma.gasto.count({
-      where: esAdmin ? {} : { sucursalId: usuario.sucursalId, medioPago: "EFECTIVO_CAJA" },
+      where: {
+        ...(todas ? {} : { sucursalId: usuario.sucursalId }),
+        ...(gestiona ? {} : { medioPago: "EFECTIVO_CAJA" as const }),
+      },
       take: 1,
     }),
   ]);
@@ -134,7 +139,7 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
   return (
     <section>
       {encabezado}
-      {esAdmin ? <Pestanas items={PESTANAS_GASTOS} activa="/gastos" /> : null}
+      {gestiona ? <Pestanas items={PESTANAS_GASTOS} activa="/gastos" /> : null}
 
       {registrado ? (
         <div
@@ -158,14 +163,16 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
 
       {hayGastos === 0 ? (
         <EstadoVacio icono="gastos" titulo="Todavía no hay gastos" accion={nuevoGasto}>
-          {esAdmin
+          {gestiona
             ? "Registrá el primero: alquiler, luz, salarios, un flete."
             : "Cuando pagues algo con el efectivo de la caja, registralo acá para que el cierre cuadre."}
         </EstadoVacio>
       ) : (
         <>
-          {esAdmin ? (
+          {historial || sucursales.length > 0 || gestiona ? (
             <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+              {historial ? (
+              <>
               <Filtro etiqueta="Desde">
                 <input
                   type="date"
@@ -184,6 +191,8 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
                   className={`h-9 w-auto text-[13px] ${CLASES_INPUT}`}
                 />
               </Filtro>
+              </>
+              ) : null}
               {sucursales.length > 0 ? (
                 <Filtro etiqueta="Sucursal">
                   <select
@@ -201,6 +210,8 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
                   </select>
                 </Filtro>
               ) : null}
+              {gestiona ? (
+              <>
               <Filtro etiqueta="Categoría">
                 <select
                   name="categoria"
@@ -253,6 +264,8 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
                 />
                 Incluir anulados
               </label>
+              </>
+              ) : null}
               <Boton type="submit">Filtrar</Boton>
               {filtrando ? (
                 <Link href="/gastos" className={clasesBoton("fantasma")}>
@@ -300,7 +313,7 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
                   { label: "Fecha" },
                   { label: "Concepto" },
                   { label: "Descripción", ocultaMovil: true },
-                  ...(esAdmin ? [{ label: "Sucursal", ocultaMovil: true }] : []),
+                  ...(todas ? [{ label: "Sucursal", ocultaMovil: true }] : []),
                   { label: "Medio", ocultaMovil: true },
                   { label: "Registró", ocultaMovil: true },
                   { label: "Monto", derecha: true },
@@ -329,7 +342,7 @@ export default async function GastosPage({ searchParams }: { searchParams: Param
                     <Celda ocultaMovil className="max-w-[280px] text-tinta-media">
                       <span className="line-clamp-2">{gasto.descripcion}</span>
                     </Celda>
-                    {esAdmin ? (
+                    {todas ? (
                       <Celda ocultaMovil className="text-tinta-media">
                         {gasto.sucursal?.nombre ?? "General"}
                       </Celda>

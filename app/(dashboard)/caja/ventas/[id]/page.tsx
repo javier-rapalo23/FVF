@@ -3,9 +3,9 @@ import { notFound, redirect } from "next/navigation";
 
 import { Etiqueta } from "@/components/ui/etiqueta";
 import { Tarjeta, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, veSucursal } from "@/lib/acceso";
 import { anulablePorPlazo } from "@/lib/fiscal/calculos";
-import { leerConfiguracionFiscal, puedeEmitirSegun } from "@/lib/fiscal/configuracion";
+import { leerConfiguracionFiscal } from "@/lib/fiscal/configuracion";
 import { leerSnapshot } from "@/lib/fiscal/tipos";
 import { diaDelNegocio, formatoFechaHora } from "@/lib/fecha";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
@@ -86,13 +86,14 @@ export default async function DetalleVentaPage({
     },
   });
 
-  // Un empleado solo ve las ventas de su sucursal.
-  if (!venta || (usuario.rol !== "ADMINISTRADOR" && venta.sucursalId !== usuario.sucursalId)) {
+  // Sin alcance a todas las sucursales, solo las ventas de la suya.
+  if (!venta || !veSucursal(usuario, venta.sucursalId)) {
     notFound();
   }
 
   const { imprimir } = await leerParametros(searchParams);
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const revisa = tiene(usuario, "ventas.revisar");
+  const anula = tiene(usuario, "ventas.anular");
 
   // Una factura emitida se sigue mostrando y reimprimiendo aunque después se
   // apague la facturación: el historial fiscal no depende del interruptor.
@@ -104,7 +105,7 @@ export default async function DetalleVentaPage({
     configuracion.facturacionActiva &&
     !documento &&
     !venta.anulada &&
-    puedeEmitirSegun(usuario.rol, configuracion);
+    tiene(usuario, "fiscal.emitir");
   return (
     <section>
       {/* Márgenes del papel del comprobante: solo existen en esta pantalla. */}
@@ -122,7 +123,7 @@ export default async function DetalleVentaPage({
             ) : (
               <Etiqueta tono="exito">Vigente</Etiqueta>
             )}
-            {esAdmin && venta.requiereRevision ? (
+            {revisa && venta.requiereRevision ? (
               <Etiqueta tono="alerta">Requiere revisión</Etiqueta>
             ) : null}
             {documento ? (
@@ -135,7 +136,7 @@ export default async function DetalleVentaPage({
           </div>
           <div className="flex items-center gap-2">
             {puedeFacturar ? <BotonEmitirFactura ventaId={venta.id} /> : null}
-            {esAdmin && !venta.anulada && anulableFiscal ? (
+            {anula && !venta.anulada && anulableFiscal ? (
               <AnularVenta
                 ventaId={venta.id}
                 esFiado={venta.metodoPago === "FIADO"}
@@ -209,7 +210,7 @@ export default async function DetalleVentaPage({
             <div
               className={[
                 "rounded-xl px-5 py-4 text-[13px]",
-                esAdmin && venta.requiereRevision
+                revisa && venta.requiereRevision
                   ? "bg-alerta-fondo text-alerta-tinta"
                   : "bg-superficie-suave text-tinta-media",
               ].join(" ")}
@@ -217,7 +218,7 @@ export default async function DetalleVentaPage({
               <p className="font-medium">
                 Cobrada sin conexión, sincronizada el {formatoFechaHora(venta.creadoEn)}
               </p>
-              {esAdmin && venta.observacionSync ? (
+              {revisa && venta.observacionSync ? (
                 <p className="mt-1">Revisar: {venta.observacionSync}</p>
               ) : null}
             </div>
@@ -239,7 +240,7 @@ export default async function DetalleVentaPage({
                     ? `Copia física resguardada${documento.copiaFisicaUbicacion ? ` en ${documento.copiaFisicaUbicacion}` : ""}.`
                     : "La copia física no quedó resguardada."}
                 </p>
-              ) : !anulableFiscal && esAdmin && !venta.anulada ? (
+              ) : !anulableFiscal && anula && !venta.anulada ? (
                 <p className="mt-1 text-alerta-tinta">
                   Ya terminó el mes de la emisión: la venta no se puede anular. Se corrige con una
                   nota de crédito.

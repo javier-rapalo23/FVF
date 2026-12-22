@@ -9,7 +9,7 @@ import { Etiqueta } from "@/components/ui/etiqueta";
 import { Icono } from "@/components/ui/icono";
 import { EncabezadoPagina, Tarjeta, Volver } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import {
   diaDelNegocio,
   esDiaValido,
@@ -107,9 +107,11 @@ export default async function HistorialProductoPage({
         descripcion={`Movimientos de stock en ${sucursal.nombre}. El saldo de cada fila es el stock que quedó después de ese movimiento.`}
         meta={producto.activo ? null : <Etiqueta>Inactivo</Etiqueta>}
         acciones={
-          <Link href={`/productos/${producto.id}`} className={clasesBoton("secundario")}>
-            Editar producto
-          </Link>
+          tiene(usuario, "productos.editar") ? (
+            <Link href={`/productos/${producto.id}`} className={clasesBoton("secundario")}>
+              Editar producto
+            </Link>
+          ) : null
         }
       />
 

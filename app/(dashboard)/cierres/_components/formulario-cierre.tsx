@@ -22,7 +22,7 @@ import { nuevaClave } from "@/lib/texto";
 
 import { registrarCierreAccion, vistaPreviaCierreAccion } from "../actions";
 
-/** Lo que la pantalla sabe antes de contar. El esperado solo llega al administrador. */
+/** Lo que la pantalla sabe antes de contar. El esperado solo llega a quien revisa cierres. */
 export type ResumenPrevio = {
   cantidadVentas: number;
   ventasTransferencia: string;

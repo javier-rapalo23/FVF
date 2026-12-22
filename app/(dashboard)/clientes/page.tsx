@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
@@ -15,6 +16,7 @@ import {
   OPCIONES_ESTADO,
   type ParametrosBusqueda,
 } from "@/lib/listados";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -26,6 +28,11 @@ export default async function ClientesPage({
 }: {
   searchParams: ParametrosBusqueda;
 }) {
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
+  // Sin `clientes.editar` el listado es de consulta: sin alta ni edición.
+  const edita = tiene(usuario, "clientes.editar");
+
   const parametros = await leerParametros(searchParams);
   const { q = "", tipo = "", estado = "" } = parametros;
 
@@ -64,10 +71,12 @@ export default async function ClientesPage({
         titulo="Clientes"
         descripcion="Clientes minoristas y mayoristas, con su límite de crédito para ventas al fiado."
         acciones={
-          <Link href="/clientes/nuevo" className={clasesBoton("primario")}>
-            <Icono nombre="mas" tamano={16} />
-            Nuevo cliente
-          </Link>
+          edita ? (
+            <Link href="/clientes/nuevo" className={clasesBoton("primario")}>
+              <Icono nombre="mas" tamano={16} />
+              Nuevo cliente
+            </Link>
+          ) : null
         }
       />
 
@@ -78,9 +87,11 @@ export default async function ClientesPage({
           icono="clientes"
           titulo="Todavía no hay clientes"
           accion={
-            <Link href="/clientes/nuevo" className={clasesBoton("primario")}>
-              Cargar el primero
-            </Link>
+            edita ? (
+              <Link href="/clientes/nuevo" className={clasesBoton("primario")}>
+                Cargar el primero
+              </Link>
+            ) : null
           }
         >
           Para vender al por mayor o al fiado, el cliente tiene que estar cargado.
@@ -116,7 +127,7 @@ export default async function ClientesPage({
                   { label: "Tipo" },
                   { label: "Teléfono", ocultaMovil: true },
                   { label: "Fiado", derecha: true },
-                  { label: "Acciones", derecha: true },
+                  ...(edita ? [{ label: "Acciones", derecha: true }] : []),
                 ]}
               >
                 {clientes.map((cliente) => (
@@ -149,16 +160,18 @@ export default async function ClientesPage({
                         `Hasta ${formatoMoneda(cliente.limiteCredito.toString())}`
                       )}
                     </Celda>
-                    <Celda derecha>
-                      <Link
-                        href={`/clientes/${cliente.id}/editar`}
-                        className={clasesBoton("fantasma", "sm")}
-                        aria-label={`Editar ${cliente.nombre}`}
-                      >
-                        <Icono nombre="editar" tamano={15} />
-                        Editar
-                      </Link>
-                    </Celda>
+                    {edita ? (
+                      <Celda derecha>
+                        <Link
+                          href={`/clientes/${cliente.id}/editar`}
+                          className={clasesBoton("fantasma", "sm")}
+                          aria-label={`Editar ${cliente.nombre}`}
+                        >
+                          <Icono nombre="editar" tamano={15} />
+                          Editar
+                        </Link>
+                      </Celda>
+                    ) : null}
                   </Fila>
                 ))}
               </Tabla>

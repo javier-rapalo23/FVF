@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { EncabezadoPagina, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 import { corregirGastoAccion } from "../../actions";
@@ -15,10 +15,10 @@ export default async function EditarGastoPage({ params }: { params: Promise<{ id
   const gastoId = /^\d{1,9}$/.test(id) ? Number(id) : null;
   if (!gastoId) notFound();
 
-  // `/gastos` es de ambos roles; la corrección es solo del administrador.
+  // La ruta ya exige `gastos.gestionar` (lib/permisos.ts); esto es la red de seguridad.
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  if (usuario.rol !== "ADMINISTRADOR") redirect(`/gastos/${gastoId}`);
+  if (!tiene(usuario, "gastos.gestionar")) redirect(`/gastos/${gastoId}`);
 
   const gasto = await prisma.gasto.findUnique({
     where: { id: gastoId },

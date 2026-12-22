@@ -1,6 +1,7 @@
 import { Prisma, type Cai } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene, veSucursal } from "@/lib/permisos";
 import { diaDelNegocio } from "@/lib/fecha";
 import { prisma } from "@/lib/prisma";
 import { ErrorVenta } from "@/lib/ventas/tipos";
@@ -11,7 +12,6 @@ import { desgloseATexto, evaluarCai } from "./calculos";
 import {
   faltantesEmisor,
   leerConfiguracionFiscal,
-  puedeEmitirSegun,
   type Configuracion,
 } from "./configuracion";
 import {
@@ -104,7 +104,8 @@ async function precondiciones(
       "La facturación fiscal está apagada. Se enciende en Facturación.",
     );
   }
-  if (!puedeEmitirSegun(usuario.rol, configuracion)) {
+  // Permiso `fiscal.emitir` del rol (FIS-PER-02).
+  if (!tiene(usuario, "fiscal.emitir")) {
     throw new ErrorVenta("SIN_PERMISO", 403, "Tu usuario no tiene permiso para emitir facturas.");
   }
 
@@ -118,8 +119,8 @@ async function precondiciones(
   }
 
   const venta = await cargarVentaParaFactura(ventaId);
-  // Un empleado solo factura ventas de su sucursal, las mismas que puede ver.
-  if (!venta || (usuario.rol !== "ADMINISTRADOR" && venta.sucursalId !== usuario.sucursalId)) {
+  // Sin alcance a todas las sucursales, solo factura las de la suya: las mismas que puede ver.
+  if (!venta || !veSucursal(usuario, venta.sucursalId)) {
     throw new ErrorVenta("VENTA_NO_ENCONTRADA", 404, "La venta no existe.");
   }
   if (venta.anulada) {
@@ -360,13 +361,13 @@ export async function estadoFiscalTrasCobro(
     return { estado: "EMITIDA", documentoId: existente.id, numero: existente.numeroCompleto };
   }
 
-  const puedeEmitir = puedeEmitirSegun(usuario.rol, configuracion);
+  const puedeEmitir = tiene(usuario, "fiscal.emitir");
   if (configuracion.modoEmision === "A_PEDIDO") return { estado: "SIN_EMITIR", puedeEmitir };
   if (!puedeEmitir) {
     return {
       estado: "PENDIENTE",
       puedeEmitir,
-      motivo: "Tu usuario no emite facturas: queda pendiente para el administrador.",
+      motivo: "Tu usuario no emite facturas: queda pendiente para alguien con ese permiso.",
     };
   }
 

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { Etiqueta } from "@/components/ui/etiqueta";
-import { EncabezadoPagina, Volver } from "@/components/ui/pagina";
-import { auth } from "@/lib/auth";
+import { EncabezadoPagina, EstadoVacio, Volver } from "@/components/ui/pagina";
+import { requerirUsuarioActivo } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
+import { rolesParaAsignar } from "@/lib/usuarios/consultas";
+import { motivoUsuarioNoEditable } from "@/lib/usuarios/gestion";
 
 import { guardarUsuario } from "../actions";
 import { FormularioUsuario } from "../_components/formulario-usuario";
@@ -21,27 +23,32 @@ export default async function EditarUsuarioPage({
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const [usuario, sucursales, sesion] = await Promise.all([
+  const gestor = await requerirUsuarioActivo();
+  if (!gestor) redirect("/api/sesion/cerrar");
+
+  const [usuario, sucursales, roles] = await Promise.all([
     prisma.usuario.findUnique({
       where: { id },
       select: {
         id: true,
         nombre: true,
         email: true,
-        rol: true,
+        rolId: true,
         sucursalId: true,
         activo: true,
+        rol: { select: { id: true, nombre: true, esSistema: true, permisos: true } },
       },
     }),
     prisma.sucursal.findMany({
       select: { id: true, nombre: true },
       orderBy: { nombre: "asc" },
     }),
-    auth(),
+    rolesParaAsignar(gestor),
   ]);
   if (!usuario) notFound();
 
-  const esPropio = sesion?.user.id === String(usuario.id);
+  const esPropio = gestor.id === usuario.id;
+  const noEditable = motivoUsuarioNoEditable(gestor, usuario);
 
   return (
     <section>
@@ -57,19 +64,28 @@ export default async function EditarUsuarioPage({
         }
       />
 
-      <FormularioUsuario
-        accion={guardarUsuario.bind(null, usuario.id)}
-        esNuevo={false}
-        esPropio={esPropio}
-        sucursales={sucursales}
-        inicial={{
-          nombre: usuario.nombre,
-          email: usuario.email,
-          rol: usuario.rol,
-          sucursalId: usuario.sucursalId,
-          activo: usuario.activo,
-        }}
-      />
+      {noEditable ? (
+        <div className="max-w-4xl">
+          <EstadoVacio icono="usuarios" titulo={`Rol: ${usuario.rol.nombre}`}>
+            {noEditable}
+          </EstadoVacio>
+        </div>
+      ) : (
+        <FormularioUsuario
+          accion={guardarUsuario.bind(null, usuario.id)}
+          esNuevo={false}
+          esPropio={esPropio}
+          sucursales={sucursales}
+          roles={roles}
+          inicial={{
+            nombre: usuario.nombre,
+            email: usuario.email,
+            rolId: usuario.rolId,
+            sucursalId: usuario.sucursalId,
+            activo: usuario.activo,
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { prisma } from "@/lib/prisma";
 
 import { ErrorVenta } from "./tipos";
@@ -26,7 +27,7 @@ export async function resolverSucursal(
     if (propia) return propia;
   }
 
-  if (usuario.rol !== "ADMINISTRADOR") {
+  if (!tiene(usuario, "alcance.todas_sucursales")) {
     throw new ErrorVenta(
       "SUCURSAL_REQUERIDA",
       400,

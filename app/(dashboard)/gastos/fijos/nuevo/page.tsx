@@ -8,7 +8,7 @@ import { opcionesGastoFijo } from "../_components/opciones";
 
 export const metadata: Metadata = { title: "Nuevo gasto fijo | Inversiones Ferrera" };
 
-/** Solo administrador: la ruta tiene su propio permiso en `lib/permissions.ts`. */
+/** Exige `gastos.gestionar`: la ruta tiene su propia regla en `lib/permisos.ts`. */
 export default async function NuevoGastoFijoPage() {
   const [conceptos, sucursales] = await opcionesGastoFijo();
 

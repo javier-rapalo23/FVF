@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
@@ -11,6 +11,7 @@ import { saldoDeProveedor } from "@/lib/compras/saldo";
 import { estadoCuentaProveedor } from "@/lib/cuentas/estado-cuenta";
 import { fecha, formatoMoneda, formatoRtn } from "@/lib/formato";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 import { EstadoCuenta } from "../../_components/estado-cuenta";
@@ -29,6 +30,10 @@ export default async function ProveedorPage({
   const { guardado } = await leerParametros(searchParams);
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
+
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
+  const veCompras = tiene(usuario, "compras.ver");
 
   const proveedor = await prisma.proveedor.findUnique({ where: { id } });
   if (!proveedor) notFound();
@@ -58,13 +63,15 @@ export default async function ProveedorPage({
         titulo={proveedor.nombre}
         meta={proveedor.activo ? null : <Etiqueta>Inactivo</Etiqueta>}
         acciones={
-          <Link
-            href={`/proveedores/${proveedor.id}/editar`}
-            className={clasesBoton("secundario")}
-          >
-            <Icono nombre="editar" tamano={16} />
-            Editar
-          </Link>
+          tiene(usuario, "proveedores.editar") ? (
+            <Link
+              href={`/proveedores/${proveedor.id}/editar`}
+              className={clasesBoton("secundario")}
+            >
+              <Icono nombre="editar" tamano={16} />
+              Editar
+            </Link>
+          ) : null
         }
       />
 
@@ -118,13 +125,15 @@ export default async function ProveedorPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/compras?proveedor=${proveedor.id}`}
-            className={clasesBoton("secundario", "sm")}
-          >
-            Ver todas sus compras
-          </Link>
-          {saldo.gt(0) ? (
+          {veCompras ? (
+            <Link
+              href={`/compras?proveedor=${proveedor.id}`}
+              className={clasesBoton("secundario", "sm")}
+            >
+              Ver todas sus compras
+            </Link>
+          ) : null}
+          {saldo.gt(0) && tiene(usuario, "proveedores.pagar") ? (
             <Link
               href={`/proveedores/${proveedor.id}/pago`}
               className={clasesBoton("primario", "sm")}
@@ -144,8 +153,8 @@ export default async function ProveedorPage({
           filas={movimientos}
           cuenta="proveedor"
           cuentaId={proveedor.id}
-          // Ruta solo de administrador (lib/permissions.ts); la acción lo vuelve a validar.
-          puedeAnular
+          // La acción lo vuelve a validar.
+          puedeAnular={tiene(usuario, "proveedores.anular_pago")}
         />
       </div>
 
@@ -170,12 +179,16 @@ export default async function ProveedorPage({
             {compras.map((compra) => (
               <Fila key={compra.id} atenuada={compra.anulada}>
                 <Celda className="cifras font-mono">
-                  <Link
-                    href={`/compras/${compra.id}`}
-                    className="font-medium underline-offset-2 hover:underline"
-                  >
-                    {compra.id}
-                  </Link>
+                  {veCompras ? (
+                    <Link
+                      href={`/compras/${compra.id}`}
+                      className="font-medium underline-offset-2 hover:underline"
+                    >
+                      {compra.id}
+                    </Link>
+                  ) : (
+                    <span className="font-medium">{compra.id}</span>
+                  )}
                   {compra.anulada ? (
                     <Etiqueta tono="peligro" className="ml-2">
                       Anulada

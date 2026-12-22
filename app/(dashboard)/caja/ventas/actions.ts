@@ -1,6 +1,6 @@
 "use server";
 
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, veSucursal } from "@/lib/acceso";
 import { registrarSinFallar } from "@/lib/fiscal/bitacora";
 import { prisma } from "@/lib/prisma";
 
@@ -18,7 +18,7 @@ export async function registrarImpresionFactura(documentoId: number): Promise<vo
       select: { id: true, caiId: true, numeroCompleto: true, venta: { select: { sucursalId: true } } },
     });
     if (!documento) return;
-    if (usuario.rol !== "ADMINISTRADOR" && documento.venta?.sucursalId !== usuario.sucursalId) {
+    if (!veSucursal(usuario, documento.venta?.sucursalId ?? null)) {
       return;
     }
 

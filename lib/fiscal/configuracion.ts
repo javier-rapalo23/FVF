@@ -1,4 +1,4 @@
-import type { ConfiguracionFiscal, Prisma, Rol } from "@prisma/client";
+import type { ConfiguracionFiscal, Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 
@@ -13,7 +13,6 @@ export const CONFIGURACION_INICIAL: Configuracion = {
   facturacionActiva: false,
   activadaEn: null,
   modoEmision: "AUTOMATICA",
-  cajeroPuedeEmitir: true,
   clasificacionPorOmision: "EXENTO",
   razonSocial: null,
   nombreComercial: null,
@@ -36,14 +35,6 @@ export async function leerConfiguracionFiscal(db: Lector = prisma): Promise<Conf
 /** ¿La facturación está encendida? Atajo para pantallas que solo muestran u ocultan campos. */
 export async function facturacionActiva(): Promise<boolean> {
   return (await leerConfiguracionFiscal()).facturacionActiva;
-}
-
-/**
- * Permiso `fiscal_emitir` (FIS-PER-02, configurable por rol): el
- * administrador siempre; el empleado de caja según la configuración.
- */
-export function puedeEmitirSegun(rol: Rol, configuracion: Configuracion): boolean {
-  return rol === "ADMINISTRADOR" || configuracion.cajeroPuedeEmitir;
 }
 
 /** Datos del emisor que la factura no puede dejar de imprimir. */

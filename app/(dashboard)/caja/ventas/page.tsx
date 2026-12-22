@@ -8,7 +8,7 @@ import { CLASES_INPUT } from "@/components/ui/campo";
 import { Etiqueta } from "@/components/ui/etiqueta";
 import { EncabezadoPagina, EstadoVacio, Pestanas, Tarjeta } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { diaDelNegocio, esDiaValido, formatoDiaLargo, formatoHora, inicioYFinDelDia } from "@/lib/fecha";
 import { formatoMoneda } from "@/lib/formato";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
@@ -30,17 +30,18 @@ export default async function VentasDelDiaPage({
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
 
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const historial = tiene(usuario, "alcance.historial");
+  const revisa = tiene(usuario, "ventas.revisar");
   const parametros = await leerParametros(searchParams);
   const hoy = diaDelNegocio();
 
-  // El empleado ve solo el día actual; el administrador puede elegir otro.
-  const dia = esAdmin && parametros.fecha && esDiaValido(parametros.fecha) ? parametros.fecha : hoy;
+  // Sin `alcance.historial` se ve solo el día actual; con él, se elige otro.
+  const dia = historial && parametros.fecha && esDiaValido(parametros.fecha) ? parametros.fecha : hoy;
   const { inicio, fin } = inicioYFinDelDia(dia);
 
-  // Ventas de la sucursal del usuario. Un administrador sin sucursal fija ve
-  // las de todas.
-  if (!esAdmin && usuario.sucursalId === null) {
+  // Ventas de la sucursal del usuario. Quien ve todas las sucursales y no
+  // tiene una fija ve las de todas.
+  if (!tiene(usuario, "alcance.todas_sucursales") && usuario.sucursalId === null) {
     return (
       <section>
         <Pestanas items={PESTANAS_CAJA} activa="/caja/ventas" />
@@ -95,7 +96,7 @@ export default async function VentasDelDiaPage({
         titulo={dia === hoy ? "Ventas de hoy" : "Ventas del día"}
         descripcion={`${formatoDiaLargo(dia)}. Las anuladas se muestran pero no suman.`}
         acciones={
-          esAdmin ? (
+          historial ? (
             <form method="get" className="flex items-center gap-2">
               <input
                 type="date"
@@ -192,7 +193,7 @@ export default async function VentasDelDiaPage({
                 ) : (
                   <Etiqueta tono="exito">Vigente</Etiqueta>
                 )}
-                {esAdmin && venta.requiereRevision ? (
+                {revisa && venta.requiereRevision ? (
                   <Etiqueta tono="alerta" className="ml-1.5">
                     Revisar
                   </Etiqueta>

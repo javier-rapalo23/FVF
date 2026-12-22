@@ -1,6 +1,5 @@
 "use client";
 
-import type { Rol } from "@prisma/client";
 import { useState } from "react";
 
 import { Campo, CampoSelect, GrupoCampo } from "@/components/ui/campo";
@@ -12,33 +11,49 @@ import {
 } from "@/components/ui/formulario";
 import { Segmentado } from "@/components/ui/segmentado";
 import { FORMULARIO_INICIAL, type EstadoFormulario } from "@/lib/formulario";
+import { exigeSucursal, resumenDePermisos } from "@/lib/usuarios/gestion";
 
 export type UsuarioFormulario = {
   nombre: string;
   email: string;
-  rol: Rol;
+  rolId: number | null;
   sucursalId: number | null;
   activo: boolean;
+};
+
+export type RolOpcion = {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  esSistema: boolean;
+  permisos: readonly string[];
+  /** Por qué quien edita no puede asignarlo (sección 4.2), o `null`. */
+  noAsignable: string | null;
 };
 
 export function FormularioUsuario({
   accion,
   inicial,
   sucursales,
+  roles,
   esNuevo,
   esPropio,
 }: {
   accion: (estado: EstadoFormulario, datos: FormData) => Promise<EstadoFormulario>;
   inicial: UsuarioFormulario;
   sucursales: readonly { id: number; nombre: string }[];
+  roles: readonly RolOpcion[];
   esNuevo: boolean;
-  /** El administrador editando su propio usuario: no puede degradarse ni desactivarse. */
+  /** Editando el propio usuario: no se cambia el rol ni se desactiva. */
   esPropio: boolean;
 }) {
   const [estado, alEnviar, pendiente] = useFormulario(accion, FORMULARIO_INICIAL);
-  const [rol, setRol] = useState<Rol>(inicial.rol);
+  const [rolId, setRolId] = useState(inicial.rolId === null ? "" : String(inicial.rolId));
   const [activo, setActivo] = useState(inicial.activo ? "si" : "no");
   const { errores } = estado;
+
+  const rol = roles.find((r) => String(r.id) === rolId) ?? null;
+  const resumen = rol ? resumenDePermisos(rol) : [];
 
   return (
     <form onSubmit={alEnviar} noValidate className="max-w-4xl">
@@ -85,11 +100,7 @@ export function FormularioUsuario({
             required={esNuevo}
             placeholder={esNuevo ? undefined : "Sin cambios"}
             error={errores.password}
-            ayuda={
-              esNuevo
-                ? "Mínimo 8 caracteres."
-                : "Dejala vacía para mantener la actual."
-            }
+            ayuda={esNuevo ? "Mínimo 8 caracteres." : "Dejala vacía para mantener la actual."}
           />
         </SeccionFormulario>
 
@@ -97,38 +108,65 @@ export function FormularioUsuario({
           titulo="Acceso"
           descripcion={
             esNuevo
-              ? undefined
-              : esPropio
-                ? "Si cambiás tu sucursal, vas a tener que volver a ingresar."
-                : "Si le cambiás el rol o la sucursal, o lo desactivás, su sesión abierta se cierra y tiene que volver a ingresar."
+              ? "El rol define qué puede hacer. Los roles se crean y editan en la pestaña Roles."
+              : "Si le cambiás el rol o la sucursal, los permisos nuevos se le aplican en su próxima navegación. Si lo desactivás, su sesión se cierra."
           }
         >
           <div className="sm:col-span-2">
-            <GrupoCampo
+            {/* Un select deshabilitado no se envía: el propio rol viaja oculto. */}
+            {esPropio ? <input type="hidden" name="rolId" value={rolId} /> : null}
+            <CampoSelect
+              id="rolId"
+              name={esPropio ? undefined : "rolId"}
               etiqueta="Rol"
-              error={errores.rol}
-              ayuda={
-                esPropio
-                  ? "No podés cambiar tu propio rol."
-                  : rol === "ADMINISTRADOR"
-                    ? "Acceso a todos los módulos."
-                    : "Solo caja y cierres de caja."
-              }
+              value={rolId}
+              onChange={(evento) => setRolId(evento.target.value)}
+              disabled={esPropio}
+              error={errores.rolId}
+              ayuda={esPropio ? "No podés cambiar tu propio rol." : (rol?.descripcion ?? undefined)}
             >
-              <Segmentado
-                etiqueta="Rol"
-                name="rol"
-                valor={rol}
-                onCambio={(valor) => {
-                  if (!esPropio) setRol(valor);
-                }}
-                opciones={[
-                  { valor: "EMPLEADO_CAJA", label: "Empleado de caja" },
-                  { valor: "ADMINISTRADOR", label: "Administrador" },
-                ]}
-              />
-            </GrupoCampo>
+              <option value="">Elegí un rol</option>
+              {roles.map((opcion) => (
+                <option
+                  key={opcion.id}
+                  value={opcion.id}
+                  // El rol que ya tiene se puede conservar aunque no se pudiera asignar.
+                  disabled={opcion.noAsignable !== null && opcion.id !== inicial.rolId}
+                >
+                  {opcion.noAsignable && opcion.id !== inicial.rolId
+                    ? `${opcion.nombre} — ${opcion.noAsignable}`
+                    : opcion.nombre}
+                </option>
+              ))}
+            </CampoSelect>
           </div>
+
+          {rol ? (
+            <div className="rounded-lg border border-borde bg-superficie-suave px-4 py-3 sm:col-span-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-tinta-suave">
+                Con este rol puede
+              </p>
+              {rol.esSistema ? (
+                <p className="mt-1.5 text-[13px] text-tinta">
+                  Todo: tiene todos los permisos, también los que se agreguen más adelante.
+                </p>
+              ) : resumen.length === 0 ? (
+                <p className="mt-1.5 text-[13px] text-alerta-tinta">
+                  Nada todavía: el rol no tiene permisos y el usuario no va a poder entrar a ningún
+                  módulo.
+                </p>
+              ) : (
+                <dl className="mt-1.5 grid gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-2">
+                  {resumen.map((bloque) => (
+                    <div key={bloque.titulo}>
+                      <dt className="font-medium text-tinta">{bloque.titulo}</dt>
+                      <dd className="text-tinta-media">{bloque.permisos.join(" · ")}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          ) : null}
 
           <CampoSelect
             id="sucursalId"
@@ -137,9 +175,11 @@ export function FormularioUsuario({
             defaultValue={inicial.sucursalId ?? ""}
             error={errores.sucursalId}
             ayuda={
-              rol === "EMPLEADO_CAJA"
-                ? "Obligatoria: la caja descuenta el stock de esta sucursal."
-                : "Opcional para administradores."
+              !rol
+                ? undefined
+                : exigeSucursal(rol)
+                  ? "Obligatoria: el rol no ve todas las sucursales, así que opera sobre esta."
+                  : "Opcional: el rol ve todas las sucursales. Si tiene una, la caja vende en esa."
             }
           >
             <option value="">Sin sucursal</option>
@@ -162,6 +202,7 @@ export function FormularioUsuario({
               }
             >
               <Segmentado
+                contraste="fuerte"
                 etiqueta="Estado del usuario"
                 name="activo"
                 valor={activo}

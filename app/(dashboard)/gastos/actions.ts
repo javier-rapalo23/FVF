@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { requerirUsuarioActivo, type UsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, type UsuarioActivo } from "@/lib/acceso";
+import type { Permiso } from "@/lib/permisos";
 import { leerFormulario, type EstadoFormulario } from "@/lib/formulario";
 import { anularGasto } from "@/lib/gastos/anular";
 import { guardarConcepto } from "@/lib/gastos/conceptos";
@@ -23,15 +24,15 @@ import {
 /*
  * Server actions de gastos. Como cualquier server action, se pueden invocar
  * desde cualquier pantalla con sesión: cada una confirma contra la base que el
- * usuario existe y está activo, y la lógica de `lib/gastos` valida el rol.
+ * usuario existe y está activo, y la lógica de `lib/gastos` valida los permisos.
  */
 
 const SESION_VENCIDA = "Tu sesión venció. Volvé a iniciar sesión.";
 
-async function administrador(): Promise<UsuarioActivo> {
+async function conPermiso(permiso: Permiso): Promise<UsuarioActivo> {
   const usuario = await requerirUsuarioActivo();
-  if (!usuario || usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorGasto("SIN_PERMISO", "Acción reservada al administrador.");
+  if (!usuario || !tiene(usuario, permiso)) {
+    throw new ErrorGasto("SIN_PERMISO", "Tu usuario no tiene permiso para esta acción.");
   }
   return usuario;
 }
@@ -104,7 +105,7 @@ export async function corregirGastoAccion(
 ): Promise<EstadoFormulario> {
   const f = leerFormulario(datos);
   try {
-    const usuario = await administrador();
+    const usuario = await conPermiso("gastos.gestionar");
     const conceptoId = f.id("conceptoId", "Elegí un concepto.");
     const descripcion = f.texto("descripcion", { max: MAXIMO_DESCRIPCION });
     const numeroComprobante = f.textoOpcional("numeroComprobante", { max: MAXIMO_COMPROBANTE });
@@ -123,7 +124,7 @@ export async function anularGastoAccion(
   motivo: string,
 ): Promise<ResultadoAnulacionGasto> {
   try {
-    const usuario = await administrador();
+    const usuario = await conPermiso("gastos.anular");
     if (!Number.isInteger(gastoId) || gastoId <= 0) {
       throw new ErrorGasto("GASTO_NO_ENCONTRADO", "El gasto no existe.");
     }
@@ -152,7 +153,7 @@ export async function crearConceptoAccion(
 ): Promise<EstadoFormulario> {
   const { f, datos } = leerConcepto(formulario, false);
   try {
-    await administrador();
+    await conPermiso("gastos.gestionar");
     if (!f.valido) return f.estado();
     await guardarConcepto(null, datos);
   } catch (error) {
@@ -169,7 +170,7 @@ export async function editarConceptoAccion(
 ): Promise<EstadoFormulario> {
   const { f, datos } = leerConcepto(formulario, true);
   try {
-    await administrador();
+    await conPermiso("gastos.gestionar");
     if (!f.valido) return f.estado();
     await guardarConcepto(id, datos);
   } catch (error) {
@@ -198,7 +199,7 @@ export async function guardarGastoFijoAccion(
   const sucursalId = f.idOpcional("sucursalId");
   const activo = id === null ? true : f.booleano("activo");
   try {
-    await administrador();
+    await conPermiso("gastos.gestionar");
     if (!f.valido) return f.estado();
     await guardarGastoFijo(id, {
       conceptoId,

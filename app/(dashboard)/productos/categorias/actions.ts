@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { exigirAdministrador } from "@/lib/acceso";
+import { exigirPermiso } from "@/lib/acceso";
 import { campoDuplicado, type EstadoFormulario } from "@/lib/formulario";
 import { prisma } from "@/lib/prisma";
 
@@ -61,7 +61,7 @@ function normalizar(valor: unknown): string {
 
 /** Alta al vuelo desde el formulario de producto, sin salir de la pantalla. */
 export async function crearCategoriaRapida(nombre: string): Promise<Resultado> {
-  await exigirAdministrador();
+  await exigirPermiso("productos.editar");
   return guardarCategoria(null, normalizar(nombre));
 }
 
@@ -69,7 +69,7 @@ export async function crearCategoria(
   _previo: EstadoFormulario,
   datos: FormData,
 ): Promise<EstadoFormulario> {
-  await exigirAdministrador();
+  await exigirPermiso("productos.editar");
 
   const resultado = await guardarCategoria(null, normalizar(datos.get("nombre")));
   return resultado.ok
@@ -82,7 +82,7 @@ export async function renombrarCategoria(
   _previo: EstadoFormulario,
   datos: FormData,
 ): Promise<EstadoFormulario> {
-  await exigirAdministrador();
+  await exigirPermiso("productos.editar");
 
   const resultado = await guardarCategoria(id, normalizar(datos.get("nombre")));
   return resultado.ok
@@ -95,7 +95,7 @@ export async function renombrarCategoria(
  * vez vendidos no se borran. Sirve para deshacer una categoría creada por error.
  */
 export async function eliminarCategoria(id: number): Promise<{ error: string | null }> {
-  await exigirAdministrador();
+  await exigirPermiso("productos.editar");
 
   const enUso = await prisma.producto.count({ where: { categoriaId: id } });
   if (enUso > 0) {

@@ -4,7 +4,7 @@ import type { ClasificacionFiscal, ModoCai, ModoEmision, Prisma } from "@prisma/
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { exigirAdministrador } from "@/lib/acceso";
+import { exigirPermiso } from "@/lib/acceso";
 import { esDiaValido, diaDelNegocio } from "@/lib/fecha";
 import { registrarEnBitacora } from "@/lib/fiscal/bitacora";
 import {
@@ -21,8 +21,8 @@ const MODOS_EMISION = ["AUTOMATICA", "A_PEDIDO"] as const satisfies readonly Mod
 const MODOS_CAI = ["SISTEMA", "TALONARIO"] as const satisfies readonly ModoCai[];
 
 async function administradorId(): Promise<number> {
-  const usuario = await exigirAdministrador();
-  return Number(usuario.id);
+  const usuario = await exigirPermiso("fiscal.configurar");
+  return usuario.id;
 }
 
 function revalidarFiscal() {
@@ -49,7 +49,6 @@ export async function guardarConfiguracion(
   const nueva = {
     facturacionActiva: f.booleano("facturacionActiva"),
     modoEmision: f.opcion("modoEmision", MODOS_EMISION),
-    cajeroPuedeEmitir: f.booleano("cajeroPuedeEmitir"),
     clasificacionPorOmision: f.opcion<ClasificacionFiscal>(
       "clasificacionPorOmision",
       CLASIFICACIONES,

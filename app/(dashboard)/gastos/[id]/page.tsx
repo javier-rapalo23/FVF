@@ -6,7 +6,7 @@ import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
 import { Icono } from "@/components/ui/icono";
 import { AvisoGuardado, Dato, EncabezadoPagina, Tarjeta, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, veSucursal } from "@/lib/acceso";
 import { formatoFechaHora } from "@/lib/fecha";
 import { fecha, formatoMoneda } from "@/lib/formato";
 import { NOMBRE_CATEGORIA, NOMBRE_MEDIO, type EfectoAnulacion } from "@/lib/gastos/tipos";
@@ -30,7 +30,8 @@ export default async function GastoPage({
 
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const gestiona = tiene(usuario, "gastos.gestionar");
+  const anula = tiene(usuario, "gastos.anular");
   const { guardado } = await leerParametros(searchParams);
 
   const gasto = await prisma.gasto.findUnique({
@@ -43,10 +44,11 @@ export default async function GastoPage({
       gastoFijo: { select: { id: true, descripcion: true } },
     },
   });
-  // El empleado solo ve los gastos de caja de su sucursal.
+  // Sin alcance, solo los de su sucursal; sin `gastos.gestionar`, solo los de caja.
   if (
     !gasto ||
-    (!esAdmin && (gasto.medioPago !== "EFECTIVO_CAJA" || gasto.sucursalId !== usuario.sucursalId))
+    !veSucursal(usuario, gasto.sucursalId) ||
+    (!gestiona && gasto.medioPago !== "EFECTIVO_CAJA")
   ) {
     notFound();
   }
@@ -65,13 +67,15 @@ export default async function GastoPage({
         titulo={`Gasto N° ${gasto.id}`}
         meta={gasto.anulado ? <Etiqueta tono="peligro">Anulado</Etiqueta> : null}
         acciones={
-          esAdmin && !gasto.anulado ? (
+          (gestiona || anula) && !gasto.anulado ? (
             <>
-              <Link href={`/gastos/${gasto.id}/editar`} className={clasesBoton("secundario")}>
-                <Icono nombre="editar" tamano={16} />
-                Editar
-              </Link>
-              <AnularGasto gastoId={gasto.id} efecto={efecto} />
+              {gestiona ? (
+                <Link href={`/gastos/${gasto.id}/editar`} className={clasesBoton("secundario")}>
+                  <Icono nombre="editar" tamano={16} />
+                  Editar
+                </Link>
+              ) : null}
+              {anula ? <AnularGasto gastoId={gasto.id} efecto={efecto} /> : null}
             </>
           ) : null
         }
@@ -114,7 +118,7 @@ export default async function GastoPage({
           </Dato>
           {gasto.gastoFijo ? (
             <Dato etiqueta="Gasto fijo">
-              {esAdmin ? (
+              {gestiona ? (
                 <Link
                   href={`/gastos/fijos/${gasto.gastoFijo.id}`}
                   className="underline-offset-2 hover:underline"

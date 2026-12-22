@@ -60,8 +60,8 @@ La app queda en http://localhost:3000.
 
 | Email | Contraseña | Rol |
 | --- | --- | --- |
-| `admin@ferrera.com` | `ferrera123` | `ADMINISTRADOR` |
-| `caja@ferrera.com` | `ferrera123` | `EMPLEADO_CAJA` |
+| `admin@ferrera.com` | `ferrera123` | Administrador |
+| `caja@ferrera.com` | `ferrera123` | Empleado de caja |
 
 Son credenciales de desarrollo: no usarlas en producción.
 
@@ -88,27 +88,35 @@ El seed además crea la sucursal "Local Principal", las categorías Verduras / F
 
 ## Roles y permisos
 
-Dos roles, definidos en el enum `Rol`:
+Los roles son **configurables** (especificación en [Especificacion_Usuarios_Roles.md](Especificacion_Usuarios_Roles.md)). Cada rol es un conjunto de permisos del catálogo y cada usuario tiene un rol; se gestionan en `/usuarios/roles`.
 
-- **`ADMINISTRADOR`**: acceso a todos los módulos.
-- **`EMPLEADO_CAJA`**: solo `/caja` y `/cierres`. Si intenta entrar a otra ruta protegida, se lo redirige a `/caja`. Con la facturación fiscal encendida emite facturas de su sucursal, salvo que la configuración lo impida; anular sigue siendo solo del administrador.
+- **Administrador**: rol de sistema (`Rol.esSistema`). Tiene todos los permisos, también los que se agreguen al catálogo después; no se edita ni se borra, y siempre queda al menos un usuario activo con él.
+- **Empleado de caja**: el rol que crean la migración y el seed, con caja, abonos, cierre de su sucursal, gastos de caja y emisión de facturas. Se puede editar como cualquier otro.
 
-El chequeo está **centralizado en un solo lugar**: [lib/permissions.ts](lib/permissions.ts) define la tabla `MODULOS` (ruta → roles habilitados), y esa tabla la consumen:
+El catálogo vive en un solo lugar: [lib/permisos.ts](lib/permisos.ts). Ahí están los permisos (agrupados por módulo, con sus dependencias), las reglas de rutas (`REGLAS_RUTA`: qué permisos abren cada ruta) y la navegación. Lo consumen:
 
-- [middleware.ts](middleware.ts), a través del callback `authorized` de [lib/auth.config.ts](lib/auth.config.ts), que corta el acceso antes de renderizar.
-- El layout del dashboard, que arma la navegación con `modulosVisibles(rol)` y revalida la sesión del lado del servidor.
+- [middleware.ts](middleware.ts), a través del callback `authorized` de [lib/auth.config.ts](lib/auth.config.ts), que corta el acceso antes de renderizar usando los permisos del JWT.
+- El layout del dashboard, que arma la navegación con los módulos que el usuario puede abrir.
+- El servidor: [lib/acceso.ts](lib/acceso.ts) lee los permisos **de la base** y expone `tiene(usuario, "ventas.anular")`, `exigirPermiso(...)` y `veSucursal(usuario, id)`.
 
-Ninguna página repite la validación. Para agregar un módulo nuevo alcanza con sumar una fila a `MODULOS` y crear la carpeta bajo `app/(dashboard)/`.
+Dos permisos de alcance atraviesan los módulos: `alcance.todas_sucursales` (sin él, el usuario necesita una sucursal y solo ve la suya) y `alcance.historial` (fechas anteriores y filtros en ventas, cierres y gastos).
 
-Las rutas de `/api` que se agreguen más adelante quedan fuera del matcher del middleware: deben validar la sesión con `auth()` dentro del route handler.
+Para agregar un permiso: sumarlo a `CATALOGO` (y a `EXIGE` si depende de otro), usarlo con `tiene()` en el servidor y, si abre una ruta, en `REGLAS_RUTA`. Los roles existentes no lo tienen hasta que se marque.
 
-**Server actions.** El middleware protege páginas, no acciones: una server action se puede invocar desde cualquier ruta con sesión. Por eso toda acción que escribe datos de administración empieza con `await exigirAdministrador()` ([lib/acceso.ts](lib/acceso.ts)), que confirma el rol contra la base y no solo contra el JWT.
+Las rutas de `/api` quedan fuera del matcher del middleware: validan la sesión y el permiso dentro del route handler.
+
+**Server actions.** El middleware protege páginas, no acciones: una server action se puede invocar desde cualquier ruta con sesión. Por eso toda acción que escribe valida el permiso contra la base (`exigirPermiso` o `tiene` sobre `requerirUsuarioActivo()`), y la lógica de `lib/` vuelve a comprobarlo.
 
 ### Cómo funciona la autenticación
 
-La sesión es por **JWT** (no hay tabla de sesiones): el token lleva `id`, `rol` y `sucursalId`, para que el middleware pueda resolver permisos en el Edge Runtime sin consultar la base de datos.
+La sesión es por **JWT** (no hay tabla de sesiones): el token lleva `id`, `rolId`, `rolVersion`, los permisos efectivos y `sucursalId`, para que el middleware pueda resolver el acceso en el Edge Runtime sin consultar la base de datos.
 
-Como el token congela el rol del momento del login, el layout del dashboard lo compara con la base en cada carga: si el usuario fue desactivado o le cambiaron rol o sucursal, lo manda a `/api/sesion/cerrar`, que cierra la sesión y vuelve al login.
+El token congela el acceso del momento del login, así que se compara con la base: el layout del dashboard lo hace en cada carga completa de página, y `VigilarSesion` (en [app/_sesion/](app/_sesion/)) en cada navegación interna, que no vuelve a renderizar el layout:
+
+- Si el usuario fue desactivado, lo manda a `/api/sesion/cerrar`, que cierra la sesión.
+- Si le cambiaron el rol o la sucursal, o se editaron los permisos del rol (`Rol.version` sube con cada cambio), refresca el JWT sin pedir la contraseña (`refrescarSesion` en [app/_sesion/](app/_sesion/), que usa `unstable_update` de Auth.js) y recarga. Si el refresco falla, cierra la sesión.
+
+Las escrituras no dependen de esto: el servidor siempre lee los permisos vigentes de la base.
 
 La configuración está partida en dos a propósito:
 
@@ -124,30 +132,33 @@ app/
   (auth)/login/            formulario de ingreso (server action + Auth.js)
   (dashboard)/
     _components/           nav lateral y placeholder de módulos
-    caja/                  ventas (ambos roles)
-    cierres/               cierres de caja (ambos roles; nuevo/ = cerrar caja, [id]/ con revisión)
-    productos/             solo ADMINISTRADOR (incluye categorias/)
+    caja/                  ventas, abonos y cola sin conexión (caja.vender, cuentas.*)
+    cierres/               cierres de caja (cierres.registrar / cierres.revisar)
+    productos/             productos.ver / productos.editar (incluye categorias/)
       nuevo/, [id]/        alta y edición; igual en clientes, proveedores y usuarios
       actions.ts           server actions del módulo
-    clientes/              solo ADMINISTRADOR
-    proveedores/           solo ADMINISTRADOR
-    compras/               solo ADMINISTRADOR (listado, nueva/, [id]/ con anulación)
-    inventario/            solo ADMINISTRADOR (stock, conteo, merma; [productoId]/ = kardex)
-    gastos/                ambos roles: el empleado registra gastos de caja de su sucursal;
-                           resumen/, fijos/, conceptos/, [id]/editar y la anulación son solo
-                           del ADMINISTRADOR
-    reportes/              solo ADMINISTRADOR: tablero (resumen), productos/, stock/, cuentas/ y
+    clientes/              clientes.ver / clientes.editar
+    proveedores/           proveedores.ver / editar / pagar / anular_pago
+    compras/               compras.ver / registrar / anular
+    inventario/            inventario.ver / ajustar (stock, conteo, merma; [productoId]/ = kardex)
+    gastos/                gastos.registrar_caja (de su caja) / gastos.gestionar (resumen/,
+                           fijos/, conceptos/, [id]/editar) / gastos.anular
+    reportes/              reportes.ver: tablero (resumen), productos/, stock/, cuentas/ y
                            resultado/; filtros en la URL, gráficos con CSS propio
-    usuarios/              solo ADMINISTRADOR
-    layout.tsx             valida sesión + navegación según rol
+    usuarios/              usuarios.gestionar: usuarios y roles/ (permisos por módulo)
+    layout.tsx             valida sesión, refresca el JWT si cambió el rol + navegación
   api/auth/[...nextauth]/  handlers de Auth.js
-  api/sesion/cerrar/       cierra una sesión desactualizada respecto de la base
+  api/sesion/cerrar/       cierra la sesión de un usuario desactivado
   api/gastos/exportar/     CSV del listado de gastos con el filtro actual (valida la sesión)
-  api/reportes/productos/exportar/  CSV de ventas y márgenes por producto (solo ADMINISTRADOR)
-  page.tsx                 redirige al módulo por defecto según el rol
+  api/reportes/productos/exportar/  CSV de ventas y márgenes por producto (reportes.ver)
+  page.tsx                 redirige al módulo por defecto según los permisos
+  sin-acceso/              pantalla para un rol sin permisos
+  _sesion/                 refresco del JWT y su vigilancia en cada navegación
 components/ui/             primitivas de interfaz (botón, campo, tabla, filtros, formulario…)
 lib/
-  acceso.ts                guardia de rol para server actions
+  acceso.ts                guardias de permiso contra la base (server actions, API, páginas)
+  permisos.ts              catálogo de permisos, reglas de rutas y navegación (edge-safe)
+  sesion.ts                lo que viaja en el JWT y cuándo quedó desactualizado
   calculos.ts              aritmética de montos y cantidades (ventas y compras)
   compras/                 registro, anulación y saldo de proveedores
   inventario/              ajustes de stock, listado valorizado, kardex y avisos de ventas offline
@@ -165,7 +176,6 @@ lib/
   formato.ts               formato de precios, cantidades y fechas
   formulario.ts            lectura y validación de formularios en server actions
   listados.ts              parámetros de búsqueda y filtros de los listados
-  permissions.ts           tabla de módulos y helpers de rol
   prisma.ts                cliente de Prisma (singleton)
 prisma/
   schema.prisma            modelo de datos completo

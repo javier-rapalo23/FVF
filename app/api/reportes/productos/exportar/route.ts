@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { textoCantidad, textoMonto } from "@/lib/calculos";
 import { armarCsv } from "@/lib/csv";
 import { sufijoUnidad } from "@/lib/formato";
@@ -24,13 +24,13 @@ const ENCABEZADO = [
 
 /**
  * Ventas y márgenes por producto en CSV, con los mismos filtros de la pantalla
- * (sección 5.2). El middleware no cubre /api: la sesión y el rol se validan acá.
+ * (sección 5.2). El middleware no cubre /api: la sesión y el permiso se validan acá.
  */
 export async function GET(request: Request) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  if (usuario.rol !== "ADMINISTRADOR") {
-    return new Response("Los reportes son solo del administrador.", { status: 403 });
+  if (!tiene(usuario, "reportes.ver")) {
+    return new Response("Tu usuario no tiene permiso para ver reportes.", { status: 403 });
   }
 
   const parametros = Object.fromEntries(

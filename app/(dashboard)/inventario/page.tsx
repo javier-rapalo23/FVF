@@ -6,7 +6,7 @@ import { BarraFiltros } from "@/components/ui/filtros";
 import { Icono } from "@/components/ui/icono";
 import { EncabezadoPagina, EstadoVacio, Tarjeta } from "@/components/ui/pagina";
 import { SelectorSucursal } from "@/components/ui/selector-sucursal";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { textoMonto } from "@/lib/calculos";
 import { formatoMoneda } from "@/lib/formato";
 import {
@@ -199,6 +199,7 @@ export default async function InventarioPage({
               usuarioId={usuario.id}
               consultaSucursal={consultaSucursal}
               totalVisible={textoMonto(valorTotal(visibles))}
+              ajusta={tiene(usuario, "inventario.ajustar")}
             />
           )}
         </>

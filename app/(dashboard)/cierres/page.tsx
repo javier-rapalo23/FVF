@@ -9,7 +9,7 @@ import { Etiqueta } from "@/components/ui/etiqueta";
 import { Icono } from "@/components/ui/icono";
 import { EncabezadoPagina, EstadoVacio } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { diaDelNegocio, esDiaValido, formatoFechaHora, inicioYFinDelDia, sumarDias } from "@/lib/fecha";
 import { formatoMoneda } from "@/lib/formato";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
@@ -29,16 +29,18 @@ export default async function CierresPage({
 }) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+  const historial = tiene(usuario, "alcance.historial");
+  const todas = tiene(usuario, "alcance.todas_sucursales");
+  const revisa = tiene(usuario, "cierres.revisar");
 
-  const cerrarCaja = (
+  const cerrarCaja = tiene(usuario, "cierres.registrar") ? (
     <Link href="/cierres/nuevo" className={clasesBoton("primario")}>
       <Icono nombre="cierres" tamano={16} />
       Cerrar caja
     </Link>
-  );
+  ) : null;
 
-  if (!esAdmin && usuario.sucursalId === null) {
+  if (!todas && usuario.sucursalId === null) {
     return (
       <section>
         <EncabezadoPagina titulo="Cierres de caja" />
@@ -51,16 +53,16 @@ export default async function CierresPage({
 
   const parametros = await leerParametros(searchParams);
   const hoy = diaDelNegocio();
-  // El empleado ve su sucursal y el último mes; el administrador filtra.
+  // Sin historial, el último mes; sin alcance, su sucursal. Con cada permiso, su filtro.
   const desde =
-    esAdmin && esDiaValido(parametros.desde ?? "") ? parametros.desde! : sumarDias(hoy, -DIAS_POR_DEFECTO);
-  const hasta = esAdmin && esDiaValido(parametros.hasta ?? "") ? parametros.hasta! : hoy;
-  const sucursalFiltro = !esAdmin
+    historial && esDiaValido(parametros.desde ?? "") ? parametros.desde! : sumarDias(hoy, -DIAS_POR_DEFECTO);
+  const hasta = historial && esDiaValido(parametros.hasta ?? "") ? parametros.hasta! : hoy;
+  const sucursalFiltro = !todas
     ? usuario.sucursalId
     : /^\d{1,9}$/.test(parametros.sucursal ?? "")
       ? Number(parametros.sucursal)
       : null;
-  const soloSinRevisar = esAdmin && parametros.revision === "pendientes";
+  const soloSinRevisar = revisa && parametros.revision === "pendientes";
   const pagina = Math.max(1, Number(parametros.pagina) || 1);
 
   const rango: Prisma.CierreCajaWhereInput = {
@@ -91,12 +93,12 @@ export default async function CierresPage({
       take: POR_PAGINA,
     }),
     prisma.cierreCaja.count({ where }),
-    esAdmin ? prisma.cierreCaja.count({ where: { ...rango, revisadoPorId: null } }) : Promise.resolve(0),
-    esAdmin
+    revisa ? prisma.cierreCaja.count({ where: { ...rango, revisadoPorId: null } }) : Promise.resolve(0),
+    todas
       ? prisma.sucursal.findMany({ select: { id: true, nombre: true }, orderBy: { id: "asc" } })
       : Promise.resolve([]),
     prisma.cierreCaja.count({
-      where: esAdmin ? {} : { sucursalId: usuario.sucursalId! },
+      where: todas ? {} : { sucursalId: usuario.sucursalId! },
       take: 1,
     }),
   ]);
@@ -109,7 +111,7 @@ export default async function CierresPage({
     const base: Record<string, string | null> = {
       desde: parametros.desde ? desde : null,
       hasta: parametros.hasta ? hasta : null,
-      sucursal: esAdmin && sucursalFiltro ? String(sucursalFiltro) : null,
+      sucursal: todas && sucursalFiltro ? String(sucursalFiltro) : null,
       revision: soloSinRevisar ? "pendientes" : null,
       ...cambios,
     };
@@ -123,9 +125,11 @@ export default async function CierresPage({
       <EncabezadoPagina
         titulo="Cierres de caja"
         descripcion={
-          esAdmin
+          revisa
             ? "Arqueos de caja: efectivo esperado, contado y diferencia. Revisá los que tengan diferencias."
-            : "Tus cierres y los de tu sucursal del último mes."
+            : historial
+              ? "Arqueos de caja: efectivo esperado, contado y diferencia."
+              : "Tus cierres y los de tu sucursal del último mes."
         }
         acciones={cerrarCaja}
       />
@@ -137,8 +141,10 @@ export default async function CierresPage({
         </EstadoVacio>
       ) : (
         <>
-          {esAdmin ? (
+          {historial || mostrarSucursal || revisa ? (
             <form method="get" className="mb-4 flex flex-wrap items-end gap-2">
+              {historial ? (
+              <>
               <label className="space-y-1">
                 <span className="block text-[11px] text-tinta-suave">Desde</span>
                 <input
@@ -159,6 +165,8 @@ export default async function CierresPage({
                   className={`h-9 w-auto text-[13px] ${CLASES_INPUT}`}
                 />
               </label>
+              </>
+              ) : null}
               {mostrarSucursal ? (
                 <label className="space-y-1">
                   <span className="block text-[11px] text-tinta-suave">Sucursal</span>
@@ -176,6 +184,7 @@ export default async function CierresPage({
                   </select>
                 </label>
               ) : null}
+              {revisa ? (
               <label className="flex h-9 items-center gap-2 px-1 text-[13px] text-tinta-media">
                 <input
                   type="checkbox"
@@ -189,6 +198,7 @@ export default async function CierresPage({
                   <span className="cifras text-[12px] text-tinta-suave">({sinRevisar})</span>
                 ) : null}
               </label>
+              ) : null}
               <Boton type="submit">Filtrar</Boton>
               {parametros.desde || parametros.hasta || parametros.sucursal || soloSinRevisar ? (
                 <Link href="/cierres" className={clasesBoton("fantasma")}>
