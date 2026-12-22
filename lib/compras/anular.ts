@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { textoCantidad } from "@/lib/calculos";
 import { prisma } from "@/lib/prisma";
 
@@ -35,8 +36,8 @@ export async function anularCompra(
   compraId: number,
   motivoCrudo: unknown,
 ): Promise<ResultadoAnulacionCompra> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorCompra("SIN_PERMISO", "Solo el administrador puede anular compras.");
+  if (!tiene(usuario, "compras.anular")) {
+    throw new ErrorCompra("SIN_PERMISO", "Tu usuario no tiene permiso para anular compras.");
   }
   const motivo = validarMotivoAnulacion(motivoCrudo);
 

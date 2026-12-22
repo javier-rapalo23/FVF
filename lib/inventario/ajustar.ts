@@ -1,6 +1,7 @@
 import { Prisma, type UnidadVenta } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { textoCantidad, validarCantidad, validarCantidadContada } from "@/lib/calculos";
 import { CANTIDAD_MAXIMA_COMPRA } from "@/lib/config";
 import { prisma } from "@/lib/prisma";
@@ -88,9 +89,9 @@ function cantidadCruda(valor: unknown, productoId: number): string {
   return valor.trim();
 }
 
-function exigirAdministrador(usuario: UsuarioActivo): void {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorInventario("SIN_PERMISO", "Solo el administrador puede ajustar el stock.");
+function exigirPermisoAjuste(usuario: UsuarioActivo): void {
+  if (!tiene(usuario, "inventario.ajustar")) {
+    throw new ErrorInventario("SIN_PERMISO", "Tu usuario no tiene permiso para ajustar el stock.");
   }
 }
 
@@ -199,7 +200,7 @@ export async function registrarConteo(
   usuario: UsuarioActivo,
   crudo: unknown,
 ): Promise<AjusteAplicado> {
-  exigirAdministrador(usuario);
+  exigirPermisoAjuste(usuario);
   const p = objeto(crudo);
   if (!esIdPositivo(p.productoId)) invalido('"productoId" debe ser un id numérico.');
   const payload: PayloadConteo = {
@@ -236,7 +237,7 @@ export async function registrarMerma(
   usuario: UsuarioActivo,
   crudo: unknown,
 ): Promise<AjusteAplicado> {
-  exigirAdministrador(usuario);
+  exigirPermisoAjuste(usuario);
   const p = objeto(crudo);
   if (!esIdPositivo(p.productoId)) invalido('"productoId" debe ser un id numérico.');
   const payload: PayloadMerma = {
@@ -284,7 +285,7 @@ export async function registrarConteoLote(
   usuario: UsuarioActivo,
   crudo: unknown,
 ): Promise<Extract<ResultadoConteoLote, { ok: true }>> {
-  exigirAdministrador(usuario);
+  exigirPermisoAjuste(usuario);
   const p = objeto(crudo);
   if (!Array.isArray(p.items) || p.items.length === 0) invalido("No hay productos contados.");
   if (p.items.length > MAXIMO_ITEMS_LOTE) {

@@ -1,11 +1,10 @@
 "use server";
 
-import type { Rol } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { exigirAdministrador } from "@/lib/acceso";
+import { exigirPermiso } from "@/lib/acceso";
 import {
   campoDuplicado,
   esRelacionInvalida,
@@ -13,8 +12,7 @@ import {
   type EstadoFormulario,
 } from "@/lib/formulario";
 import { prisma } from "@/lib/prisma";
-
-const ROLES = ["ADMINISTRADOR", "EMPLEADO_CAJA"] as const satisfies readonly Rol[];
+import { exigeSucursal, motivoNoAsignable, motivoUsuarioNoEditable } from "@/lib/usuarios/gestion";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -25,18 +23,27 @@ const PASSWORD_MAX = 72;
 /** Mismo costo que el seed. */
 const COSTO_HASH = 10;
 
-/** Alta (`id` null) o edición de un usuario. Se usa enlazada con `.bind`. */
+const SELECT_ROL = { id: true, nombre: true, esSistema: true, permisos: true } as const;
+
+/**
+ * Alta (`id` null) o edición de un usuario. Se usa enlazada con `.bind`.
+ *
+ * Además de validar los datos, aplica los límites de la sección 4 de la
+ * especificación: quien no es Administrador no asigna roles con permisos que
+ * no tiene ni edita a quien los tiene; nadie se cambia el rol ni se desactiva;
+ * y siempre queda al menos un Administrador activo.
+ */
 export async function guardarUsuario(
   id: number | null,
   _previo: EstadoFormulario,
   datos: FormData,
 ): Promise<EstadoFormulario> {
-  const sesion = await exigirAdministrador();
+  const gestor = await exigirPermiso("usuarios.gestionar");
 
   const f = leerFormulario(datos);
   const nombre = f.texto("nombre");
   const email = f.texto("email").toLowerCase();
-  const rol = f.opcion("rol", ROLES);
+  const rolId = f.id("rolId", "Elegí un rol.");
   const sucursalId = f.idOpcional("sucursalId");
   const activo = id === null ? true : f.booleano("activo");
 
@@ -54,29 +61,52 @@ export async function guardarUsuario(
     f.fallar("password", "Contraseña demasiado larga.");
   }
 
-  // La caja opera siempre contra el stock de una sucursal concreta.
-  if (rol === "EMPLEADO_CAJA" && sucursalId === null) {
-    f.fallar("sucursalId", "El empleado de caja necesita una sucursal.");
+  const [rol, actual] = await Promise.all([
+    f.valido ? prisma.rol.findUnique({ where: { id: rolId }, select: SELECT_ROL }) : null,
+    id === null
+      ? null
+      : prisma.usuario.findUnique({
+          where: { id },
+          select: { id: true, rolId: true, activo: true, rol: { select: SELECT_ROL } },
+        }),
+  ]);
+
+  if (id !== null && !actual) return f.estado("El usuario ya no existe. Recargá la página.");
+  if (f.valido && !rol) f.fallar("rolId", "El rol ya no existe. Recargá la página.");
+  if (!f.valido || !rol) return f.estado();
+
+  // Quién puede tocar a quién (sección 4.2).
+  if (actual) {
+    const motivo = motivoUsuarioNoEditable(gestor, actual);
+    if (motivo) return f.estado(motivo);
+  }
+  const noAsignable = actual?.rolId === rol.id ? null : motivoNoAsignable(gestor, rol);
+  if (noAsignable) {
+    f.fallar("rolId", noAsignable);
+    return f.estado();
   }
 
-  if (!f.valido) return f.estado();
+  // Sin alcance a todas las sucursales, el usuario opera sobre la suya (4.4).
+  if (exigeSucursal(rol) && sucursalId === null) {
+    f.fallar("sucursalId", "Este rol no ve todas las sucursales: el usuario necesita una.");
+    return f.estado();
+  }
 
-  // Salvaguardas para no dejar el sistema sin nadie que lo administre.
-  if (id !== null) {
-    const pierdeAdmin = rol !== "ADMINISTRADOR" || !activo;
+  // Salvaguardas para no dejar el sistema sin nadie que lo administre (4.1).
+  if (actual) {
+    const cambiaRol = actual.rolId !== rol.id;
 
-    if (String(id) === sesion.id && pierdeAdmin) {
-      return f.estado(
-        "No podés quitarte el rol de administrador ni desactivar tu propio usuario.",
-      );
+    if (actual.id === gestor.id && (cambiaRol || !activo)) {
+      return f.estado("No podés cambiar tu propio rol ni desactivar tu usuario.");
     }
 
-    if (pierdeAdmin) {
-      const otrosAdmins = await prisma.usuario.count({
-        where: { rol: "ADMINISTRADOR", activo: true, NOT: { id } },
+    const dejaDeSerAdministrador = actual.rol.esSistema && (!rol.esSistema || !activo);
+    if (dejaDeSerAdministrador && actual.activo) {
+      const otros = await prisma.usuario.count({
+        where: { activo: true, rol: { esSistema: true }, NOT: { id: actual.id } },
       });
-      if (otrosAdmins === 0) {
-        return f.estado("Tiene que quedar al menos un administrador activo.");
+      if (otros === 0) {
+        return f.estado("Tiene que quedar al menos un usuario activo con el rol Administrador.");
       }
     }
   }
@@ -93,7 +123,7 @@ export async function guardarUsuario(
   const usuario = {
     nombre,
     email,
-    rol,
+    rolId: rol.id,
     sucursalId,
     activo,
     ...(password ? { passwordHash: await bcrypt.hash(password, COSTO_HASH) } : {}),
@@ -113,11 +143,11 @@ export async function guardarUsuario(
       return f.estado();
     }
     if (esRelacionInvalida(error)) {
-      return f.estado("La sucursal o el usuario ya no existen. Recargá la página.");
+      return f.estado("La sucursal, el rol o el usuario ya no existen. Recargá la página.");
     }
     throw error;
   }
 
-  revalidatePath("/usuarios");
+  revalidatePath("/usuarios", "layout");
   redirect(`/usuarios?guardado=${encodeURIComponent(nombre)}`);
 }

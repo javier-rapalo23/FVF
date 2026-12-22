@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene, veSucursal } from "@/lib/permisos";
 import { prisma } from "@/lib/prisma";
 
 import {
@@ -35,18 +36,23 @@ export async function anularGasto(
   gastoId: number,
   motivoCrudo: unknown,
 ): Promise<EfectoAnulacion> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorGasto("SIN_PERMISO", "Solo el administrador puede anular gastos.");
+  if (!tiene(usuario, "gastos.anular")) {
+    throw new ErrorGasto("SIN_PERMISO", "Tu usuario no tiene permiso para anular gastos.");
   }
   const motivo = validarMotivoAnulacion(motivoCrudo);
 
   try {
     return await prisma.$transaction(async (tx) => {
       const filas = await tx.$queryRaw<
-        { anulado: boolean; medioPago: string; cierreCajaId: number | null }[]
-      >`SELECT "anulado", "medioPago"::text AS "medioPago", "cierreCajaId" FROM "Gasto" WHERE "id" = ${gastoId}::int FOR UPDATE`;
+        { anulado: boolean; medioPago: string; cierreCajaId: number | null; sucursalId: number | null }[]
+      >`SELECT "anulado", "medioPago"::text AS "medioPago", "cierreCajaId", "sucursalId" FROM "Gasto" WHERE "id" = ${gastoId}::int FOR UPDATE`;
       const gasto = filas[0];
-      if (!gasto) throw new ErrorGasto("GASTO_NO_ENCONTRADO", "El gasto no existe.");
+      // Solo anula lo que puede ver: su sucursal sin alcance, y solo gastos de caja sin gestionar.
+      const visible =
+        gasto &&
+        veSucursal(usuario, gasto.sucursalId) &&
+        (tiene(usuario, "gastos.gestionar") || gasto.medioPago === "EFECTIVO_CAJA");
+      if (!visible) throw new ErrorGasto("GASTO_NO_ENCONTRADO", "El gasto no existe.");
       if (gasto.anulado) throw new ErrorGasto("YA_ANULADO", "El gasto ya estaba anulado.");
 
       await tx.gasto.update({ where: { id: gastoId }, data: { anulado: true } });

@@ -10,7 +10,7 @@ import { FilaConcepto, NuevoConcepto } from "./_components/conceptos";
 
 export const metadata: Metadata = { title: "Conceptos de gasto | Inversiones Ferrera" };
 
-/** Solo administrador: la ruta tiene su propio permiso en `lib/permissions.ts`. */
+/** Exige `gastos.gestionar`: la ruta tiene su propia regla en `lib/permisos.ts`. */
 export default async function ConceptosGastoPage() {
   const conceptos = await prisma.conceptoGasto.findMany({
     select: { id: true, nombre: true, categoria: true, activo: true, _count: { select: { gastos: true } } },

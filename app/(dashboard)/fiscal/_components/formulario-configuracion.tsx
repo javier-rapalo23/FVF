@@ -1,6 +1,7 @@
 "use client";
 
 import type { ClasificacionFiscal, ModoEmision } from "@prisma/client";
+import Link from "next/link";
 import { useState } from "react";
 
 import { Boton } from "@/components/ui/boton";
@@ -16,7 +17,6 @@ import { guardarConfiguracion } from "../actions";
 export type ConfiguracionFormulario = {
   facturacionActiva: boolean;
   modoEmision: ModoEmision;
-  cajeroPuedeEmitir: boolean;
   clasificacionPorOmision: ClasificacionFiscal;
   razonSocial: string;
   nombreComercial: string;
@@ -37,7 +37,6 @@ export function FormularioConfiguracion({
   const [estado, alEnviar, pendiente] = useFormulario(guardarConfiguracion, FORMULARIO_INICIAL);
   const [activa, setActiva] = useState(inicial.facturacionActiva ? "si" : "no");
   const [modo, setModo] = useState<ModoEmision>(inicial.modoEmision);
-  const [cajero, setCajero] = useState(inicial.cajeroPuedeEmitir ? "si" : "no");
   const { errores } = estado;
   const encendida = activa === "si";
 
@@ -101,24 +100,16 @@ export function FormularioConfiguracion({
           </GrupoCampo>
 
           <GrupoCampo
-            etiqueta="El cajero emite facturas"
-            ayuda={
-              cajero === "si"
-                ? "El empleado de caja emite. Anular sigue siendo solo del administrador."
-                : "Solo el administrador emite; las ventas del cajero quedan pendientes."
-            }
+            etiqueta="Quién emite"
+            ayuda="Lo decide el permiso “Emitir facturas” de cada rol. Las ventas de quien no lo tiene quedan pendientes."
           >
-            <Segmentado
-              contraste="fuerte"
-              etiqueta="El cajero emite facturas"
-              name="cajeroPuedeEmitir"
-              valor={cajero}
-              onCambio={setCajero}
-              opciones={[
-                { valor: "si", label: "Sí" },
-                { valor: "no", label: "No" },
-              ]}
-            />
+            <Link
+              href="/usuarios/roles"
+              className="inline-flex h-[30px] items-center gap-1.5 text-[13px] font-medium text-tinta underline-offset-2 hover:underline"
+            >
+              <Icono nombre="usuarios" tamano={15} />
+              Configurar en Roles
+            </Link>
           </GrupoCampo>
 
           <div className="sm:col-span-2">

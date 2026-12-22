@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { aDecimal } from "@/lib/calculos";
 import { prisma } from "@/lib/prisma";
 
@@ -62,7 +63,7 @@ export async function resolverSucursalCaja(
     }
     return usuario.sucursalId;
   }
-  if (usuario.rol !== "ADMINISTRADOR") {
+  if (!tiene(usuario, "alcance.todas_sucursales")) {
     throw new ErrorCuenta(
       "SUCURSAL_REQUERIDA",
       "Tu usuario no tiene una sucursal asignada. Pedile al administrador que te asigne una.",

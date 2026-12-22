@@ -1,6 +1,7 @@
 import type { MedioPagoProveedor } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { saldoDeProveedor } from "@/lib/compras/saldo";
 import { formatoMoneda } from "@/lib/formato";
 import { prisma } from "@/lib/prisma";
@@ -47,8 +48,8 @@ export async function registrarPagoProveedor(
   usuario: UsuarioActivo,
   datos: DatosPagoProveedor,
 ): Promise<PagoRegistrado> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorCuenta("SIN_PERMISO", "Solo el administrador registra pagos a proveedores.");
+  if (!tiene(usuario, "proveedores.pagar")) {
+    throw new ErrorCuenta("SIN_PERMISO", "Tu usuario no tiene permiso para pagar a proveedores.");
   }
   validarClave(datos.claveIdempotencia);
   const monto = validarMonto(datos.monto);

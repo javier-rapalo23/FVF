@@ -1,9 +1,9 @@
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { anularVenta, validarPayloadAnulacion } from "@/lib/ventas/anular";
 import { errorSinSesion, leerJson, responder, responderError } from "@/lib/ventas/http";
 import { ErrorVenta } from "@/lib/ventas/tipos";
 
-/** Anula una venta completa. Solo administrador. */
+/** Anula una venta completa. Exige `ventas.anular`. */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -12,8 +12,8 @@ export async function POST(
     const usuario = await requerirUsuarioActivo();
     if (!usuario) throw errorSinSesion();
 
-    if (usuario.rol !== "ADMINISTRADOR") {
-      throw new ErrorVenta("SIN_PERMISO", 403, "Solo el administrador puede anular ventas.");
+    if (!tiene(usuario, "ventas.anular")) {
+      throw new ErrorVenta("SIN_PERMISO", 403, "Tu usuario no tiene permiso para anular ventas.");
     }
 
     const { id } = await params;

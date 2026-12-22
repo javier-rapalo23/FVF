@@ -3,18 +3,27 @@ import {
   CondicionPago,
   MedioPagoGasto,
   PrismaClient,
-  Rol,
   TipoCliente,
   UnidadVenta,
 } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 import { diaDelNegocio, inicioYFinDelDia, sumarDias } from "../lib/fecha";
+import type { Permiso } from "../lib/permisos";
 
 const prisma = new PrismaClient();
 
 /** Contraseña de prueba para los dos usuarios del seed (documentada en el README). */
 const PASSWORD_DEMO = "ferrera123";
+
+/** Lo mismo que recibe el empleado de caja en la migración de roles configurables. */
+const PERMISOS_EMPLEADO_CAJA: Permiso[] = [
+  "caja.vender",
+  "cuentas.abonar",
+  "cierres.registrar",
+  "gastos.registrar_caja",
+  "fiscal.emitir",
+];
 
 async function main() {
   const passwordHash = await bcrypt.hash(PASSWORD_DEMO, 10);
@@ -28,6 +37,27 @@ async function main() {
     },
   });
 
+  const rolAdministrador = await prisma.rol.upsert({
+    where: { nombre: "Administrador" },
+    update: {},
+    create: {
+      nombre: "Administrador",
+      descripcion: "Todos los permisos. No se edita ni se borra.",
+      permisos: [],
+      esSistema: true,
+    },
+  });
+
+  const rolEmpleadoCaja = await prisma.rol.upsert({
+    where: { nombre: "Empleado de caja" },
+    update: {},
+    create: {
+      nombre: "Empleado de caja",
+      descripcion: "Cobra en caja, registra abonos, gastos de caja y el cierre de su sucursal.",
+      permisos: PERMISOS_EMPLEADO_CAJA,
+    },
+  });
+
   await prisma.usuario.upsert({
     where: { email: "admin@ferrera.com" },
     update: {},
@@ -35,7 +65,7 @@ async function main() {
       nombre: "Administrador",
       email: "admin@ferrera.com",
       passwordHash,
-      rol: Rol.ADMINISTRADOR,
+      rolId: rolAdministrador.id,
       sucursalId: sucursal.id,
     },
   });
@@ -47,7 +77,7 @@ async function main() {
       nombre: "Empleado de Caja",
       email: "caja@ferrera.com",
       passwordHash,
-      rol: Rol.EMPLEADO_CAJA,
+      rolId: rolEmpleadoCaja.id,
       sucursalId: sucursal.id,
     },
   });

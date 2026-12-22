@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { Pestanas } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 
 import { ColaPendientes } from "../_components/cola-pendientes";
 import { PESTANAS_CAJA } from "../_components/pestanas";
@@ -20,7 +20,13 @@ export default async function PendientesPage() {
   return (
     <section>
       <Pestanas items={PESTANAS_CAJA} activa="/caja/pendientes" />
-      <ColaPendientes usuario={{ id: usuario.id, rol: usuario.rol }} />
+      <ColaPendientes
+        usuario={{
+          id: usuario.id,
+          sincronizaAjenas: tiene(usuario, "ventas.sincronizar_ajenas"),
+          descarta: tiene(usuario, "ventas.anular"),
+        }}
+      />
     </section>
   );
 }

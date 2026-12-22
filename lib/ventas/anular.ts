@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { diaDelNegocio, formatoMes, mesDelNegocio } from "@/lib/fecha";
 import { registrarEnBitacora } from "@/lib/fiscal/bitacora";
 import { anulablePorPlazo } from "@/lib/fiscal/calculos";
@@ -151,8 +152,8 @@ export async function anularVenta(
   ventaId: number,
   payload: PayloadAnulacion,
 ): Promise<{ ventaId: number; anulada: true }> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorVenta("SIN_PERMISO", 403, "Solo el administrador puede anular ventas.");
+  if (!tiene(usuario, "ventas.anular")) {
+    throw new ErrorVenta("SIN_PERMISO", 403, "Tu usuario no tiene permiso para anular ventas.");
   }
   const { motivo, reingresaStock } = payload;
 

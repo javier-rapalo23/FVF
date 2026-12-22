@@ -15,7 +15,7 @@ import {
 import { formatoMoneda } from "@/lib/formato";
 import { leerFormulario, type EstadoFormulario } from "@/lib/formulario";
 
-/** Pago a un proveedor. Solo administrador: lo valida `lib/cuentas/pagos`. Se usa con `.bind`. */
+/** Pago a un proveedor. Exige `proveedores.pagar`: lo valida `lib/cuentas/pagos`. Se usa con `.bind`. */
 export async function registrarPagoAccion(
   proveedorId: number,
   _previo: EstadoFormulario,
@@ -58,7 +58,7 @@ export async function registrarPagoAccion(
   );
 }
 
-/** Anulación de un pago a proveedor. Solo administrador. Se usa con `.bind`. */
+/** Anulación de un pago a proveedor. Exige `proveedores.anular_pago`. Se usa con `.bind`. */
 export async function anularPagoAccion(
   proveedorId: number,
   pagoId: number,

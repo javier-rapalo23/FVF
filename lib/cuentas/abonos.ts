@@ -1,6 +1,7 @@
 import type { MedioAbono } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { formatoMoneda } from "@/lib/formato";
 import { prisma } from "@/lib/prisma";
 import { saldoDeCliente } from "@/lib/ventas/saldo";
@@ -48,6 +49,9 @@ export async function registrarAbono(
   usuario: UsuarioActivo,
   datos: DatosAbono,
 ): Promise<AbonoRegistrado> {
+  if (!tiene(usuario, "cuentas.abonar")) {
+    throw new ErrorCuenta("SIN_PERMISO", "Tu usuario no tiene permiso para registrar abonos.");
+  }
   validarClave(datos.claveIdempotencia);
   const monto = validarMonto(datos.monto);
   const nota = validarNota(datos.nota);
@@ -55,8 +59,7 @@ export async function registrarAbono(
   const existente = await abonoPorClave(datos.claveIdempotencia);
   if (existente) return existente;
 
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
-  if (!esAdmin && usuario.sucursalId === null) {
+  if (!tiene(usuario, "alcance.todas_sucursales") && usuario.sucursalId === null) {
     throw new ErrorCuenta(
       "SUCURSAL_REQUERIDA",
       "Tu usuario no tiene una sucursal asignada. Pedile al administrador que te asigne una.",

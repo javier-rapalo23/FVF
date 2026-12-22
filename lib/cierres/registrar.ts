@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { aDecimal, textoMonto, validarMontoNoNegativo } from "@/lib/calculos";
 import { DENOMINACIONES, DIFERENCIA_CIERRE_NOTA } from "@/lib/config";
 import { prisma } from "@/lib/prisma";
@@ -120,7 +121,7 @@ export async function resolverSucursalCierre(
     });
     if (propia) return propia;
   }
-  if (usuario.rol !== "ADMINISTRADOR") {
+  if (!tiene(usuario, "alcance.todas_sucursales")) {
     throw new ErrorCierre(
       "SUCURSAL_REQUERIDA",
       "Tu usuario no tiene una sucursal asignada. Pedile al administrador que te asigne una.",
@@ -244,6 +245,7 @@ export async function vistaPreviaCierre(
   usuario: UsuarioActivo,
   crudo: unknown,
 ): Promise<Extract<ResultadoVistaPrevia, { ok: true }>> {
+  exigirRegistrar(usuario);
   const payload = validarVistaPrevia(objeto(crudo));
   const sucursal = await resolverSucursalCierre(usuario, payload.sucursalId);
   const estado = await estadoCaja(prisma, sucursal.id);
@@ -264,6 +266,7 @@ export async function vistaPreviaCierre(
  *    que se registre en paralelo queda para el cierre siguiente) y los guarda.
  */
 export async function registrarCierre(usuario: UsuarioActivo, crudo: unknown): Promise<CierreOk> {
+  exigirRegistrar(usuario);
   const p = objeto(crudo);
   if (typeof p.claveIdempotencia !== "string" || !PATRON_UUID.test(p.claveIdempotencia)) {
     invalido('"claveIdempotencia" debe ser un UUID.');
@@ -398,23 +401,33 @@ export async function registrarCierre(usuario: UsuarioActivo, crudo: unknown): P
   }
 }
 
-/** Revisión del administrador. No cambia importes; queda quién y cuándo. */
+function exigirRegistrar(usuario: UsuarioActivo): void {
+  if (!tiene(usuario, "cierres.registrar")) {
+    throw new ErrorCierre("SIN_PERMISO", "Tu usuario no tiene permiso para registrar cierres.");
+  }
+}
+
+/** Revisión de un cierre. No cambia importes; queda quién y cuándo. */
 export async function revisarCierre(
   usuario: UsuarioActivo,
   cierreId: number,
   notaCruda: unknown,
 ): Promise<void> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorCierre("SIN_PERMISO", "Solo el administrador revisa cierres.");
+  if (!tiene(usuario, "cierres.revisar")) {
+    throw new ErrorCierre("SIN_PERMISO", "Tu usuario no tiene permiso para revisar cierres.");
   }
   const nota = textoOpcional(notaCruda, MAXIMO_NOTAS);
 
+  // Sin alcance a todas las sucursales, solo revisa los cierres de la suya.
+  const visible = tiene(usuario, "alcance.todas_sucursales")
+    ? {}
+    : { sucursalId: usuario.sucursalId ?? -1 };
   const marcados = await prisma.cierreCaja.updateMany({
-    where: { id: cierreId, revisadoPorId: null },
+    where: { id: cierreId, revisadoPorId: null, ...visible },
     data: { revisadoPorId: usuario.id, revisadoEn: new Date(), notaRevision: nota },
   });
   if (marcados.count === 0) {
-    const existe = await prisma.cierreCaja.count({ where: { id: cierreId } });
+    const existe = await prisma.cierreCaja.count({ where: { id: cierreId, ...visible } });
     throw existe
       ? new ErrorCierre("YA_REVISADO", "El cierre ya estaba revisado.")
       : new ErrorCierre("CIERRE_NO_ENCONTRADO", "El cierre no existe.");

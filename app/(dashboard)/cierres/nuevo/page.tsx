@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { EncabezadoPagina, EstadoVacio, Volver } from "@/components/ui/pagina";
 import { SelectorSucursal } from "@/components/ui/selector-sucursal";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { aDecimal, textoMonto } from "@/lib/calculos";
 import {
   estadoCaja,
@@ -27,7 +27,6 @@ export default async function CerrarCajaPage({
 }) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
 
   const encabezado = (
     <>
@@ -39,7 +38,7 @@ export default async function CerrarCajaPage({
     </>
   );
 
-  if (!esAdmin && usuario.sucursalId === null) {
+  if (!tiene(usuario, "alcance.todas_sucursales") && usuario.sucursalId === null) {
     return (
       <section>
         {encabezado}
@@ -77,14 +76,14 @@ export default async function CerrarCajaPage({
     }),
   ]);
 
-  // El empleado cuenta a ciegas: el efectivo esperado no viaja a su pantalla
-  // hasta que termina de contar (lo pide la vista previa).
+  // Se cuenta a ciegas: el efectivo esperado no viaja a la pantalla hasta que
+  // se termina de contar (lo pide la vista previa). Quien revisa cierres lo ve.
   const resumen: ResumenPrevio = {
     cantidadVentas: totales.cantidadVentas,
     ventasTransferencia: totales.ventasTransferencia,
     ventasTarjeta: totales.ventasTarjeta,
     ventasFiado: totales.ventasFiado,
-    efectivo: esAdmin
+    efectivo: tiene(usuario, "cierres.revisar")
       ? {
           ventasEfectivo: totales.ventasEfectivo,
           devolucionesEfectivo: totales.devolucionesEfectivo,

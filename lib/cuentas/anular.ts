@@ -1,4 +1,5 @@
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene, veSucursal, type Permiso } from "@/lib/permisos";
 import { prisma } from "@/lib/prisma";
 
 import { OPCIONES_TRANSACCION } from "./comun";
@@ -59,9 +60,9 @@ type FilaBloqueada = {
   cierreCajaId: number | null;
 };
 
-function exigirAdministrador(usuario: UsuarioActivo, que: string) {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorCuenta("SIN_PERMISO", `Solo el administrador puede anular ${que}.`);
+function exigirPermiso(usuario: UsuarioActivo, permiso: Permiso, que: string) {
+  if (!tiene(usuario, permiso)) {
+    throw new ErrorCuenta("SIN_PERMISO", `Tu usuario no tiene permiso para anular ${que}.`);
   }
 }
 
@@ -71,15 +72,16 @@ export async function anularAbono(
   abonoId: number,
   motivoCrudo: unknown,
 ): Promise<EfectoAnulacionCuenta> {
-  exigirAdministrador(usuario, "abonos");
+  exigirPermiso(usuario, "cuentas.anular_abono", "abonos");
   const motivo = validarMotivoAnulacion(motivoCrudo);
 
   return prisma.$transaction(async (tx) => {
-    const filas = await tx.$queryRaw<FilaBloqueada[]>`
-      SELECT "tipo"::text AS "tipo", "medioPago"::text AS "medioPago", "anulado", "cierreCajaId"
+    const filas = await tx.$queryRaw<(FilaBloqueada & { sucursalId: number | null })[]>`
+      SELECT "tipo"::text AS "tipo", "medioPago"::text AS "medioPago", "anulado", "cierreCajaId", "sucursalId"
       FROM "MovimientoCuenta" WHERE "id" = ${abonoId}::int FOR UPDATE`;
     const abono = filas[0];
-    if (!abono || abono.tipo !== "ABONO") {
+    // Sin alcance a todas las sucursales, solo los abonos de la suya: los mismos que puede ver.
+    if (!abono || abono.tipo !== "ABONO" || !veSucursal(usuario, abono.sucursalId)) {
       throw new ErrorCuenta("ABONO_NO_ENCONTRADO", "El abono no existe.");
     }
     if (abono.anulado) throw new ErrorCuenta("YA_ANULADO", "El abono ya estaba anulado.");
@@ -99,7 +101,7 @@ export async function anularPagoProveedor(
   pagoId: number,
   motivoCrudo: unknown,
 ): Promise<EfectoAnulacionCuenta> {
-  exigirAdministrador(usuario, "pagos a proveedores");
+  exigirPermiso(usuario, "proveedores.anular_pago", "pagos a proveedores");
   const motivo = validarMotivoAnulacion(motivoCrudo);
 
   return prisma.$transaction(async (tx) => {

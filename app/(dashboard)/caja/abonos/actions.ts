@@ -16,7 +16,7 @@ import { leerFormulario, type EstadoFormulario } from "@/lib/formulario";
 
 /**
  * Abono de un cliente a su cuenta de fiado. Lo usan la caja (empleado) y la
- * ficha del cliente (administrador); `lib/cuentas/abonos` valida rol y sucursal.
+ * ficha del cliente; `lib/cuentas/abonos` valida permiso y sucursal.
  * Al guardar abre el comprobante listo para imprimir.
  */
 export async function registrarAbonoAccion(
@@ -61,7 +61,7 @@ export async function registrarAbonoAccion(
   redirect(`/caja/abonos/${abonoId}?imprimir=1`);
 }
 
-/** Anulación de un abono. Solo administrador: lo valida `lib/cuentas/anular`. Se usa con `.bind`. */
+/** Anulación de un abono. Exige `cuentas.anular_abono`: lo valida `lib/cuentas/anular`. Se usa con `.bind`. */
 export async function anularAbonoAccion(
   abonoId: number,
   motivo: string,

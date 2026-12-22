@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { Boton, clasesBoton } from "@/components/ui/boton";
 import { CLASES_INPUT, CLASES_SELECT_SUELTO } from "@/components/ui/campo";
@@ -12,6 +13,7 @@ import { aDecimal } from "@/lib/calculos";
 import { diaDelNegocio, esDiaValido, inicioYFinDelDia, sumarDias } from "@/lib/fecha";
 import { fecha, formatoMoneda } from "@/lib/formato";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -26,6 +28,9 @@ export default async function ComprasPage({
 }: {
   searchParams: ParametrosBusqueda;
 }) {
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
+
   const parametros = await leerParametros(searchParams);
   const hoy = diaDelNegocio();
 
@@ -93,12 +98,12 @@ export default async function ComprasPage({
     return `/compras?${p.toString()}`;
   }
 
-  const nuevaCompra = (
+  const nuevaCompra = tiene(usuario, "compras.registrar") ? (
     <Link href="/compras/nueva" className={clasesBoton("primario")}>
       <Icono nombre="mas" tamano={16} />
       Nueva compra
     </Link>
-  );
+  ) : null;
 
   return (
     <section>

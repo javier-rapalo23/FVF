@@ -1,6 +1,5 @@
 "use client";
 
-import type { Rol } from "@prisma/client";
 import { useCallback, useEffect, useState } from "react";
 
 import { Boton } from "@/components/ui/boton";
@@ -39,8 +38,15 @@ function nombreRespaldo(sufijo: string): string {
  * Ventas cobradas sin conexión que todavía no llegaron al servidor. Se leen
  * del dispositivo, así que la pantalla funciona también sin red.
  */
-export function ColaPendientes({ usuario }: { usuario: { id: number; rol: Rol } }) {
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
+export function ColaPendientes({
+  usuario,
+}: {
+  /**
+   * `sincronizaAjenas`: permiso `ventas.sincronizar_ajenas`. `descarta`:
+   * permiso `ventas.anular` (descartar es dar la venta por no ocurrida).
+   */
+  usuario: { id: number; sincronizaAjenas: boolean; descarta: boolean };
+}) {
   const [ventas, setVentas] = useState<VentaPendiente[] | null>(null);
   const [sincronizando, setSincronizando] = useState(false);
   const [impresion, setImpresion] = useState<DatosComprobante | null>(null);
@@ -120,7 +126,7 @@ export function ColaPendientes({ usuario }: { usuario: { id: number; rol: Rol } 
         <ul className="space-y-2">
           {ventas.map((venta) => {
             const estado = ESTADOS[venta.estado];
-            const ajena = !esAdmin && venta.usuarioId !== usuario.id;
+            const ajena = !usuario.sincronizaAjenas && venta.usuarioId !== usuario.id;
             const enEspera = venta.estado === "PENDIENTE" && venta.proximoIntento > Date.now();
 
             return (
@@ -159,7 +165,7 @@ export function ColaPendientes({ usuario }: { usuario: { id: number; rol: Rol } 
                     ) : null}
                     {ajena ? (
                       <p className="text-[12px] text-tinta-media">
-                        La sincroniza {venta.resumen.usuarioNombre} o un administrador.
+                        La sincroniza {venta.resumen.usuarioNombre} o alguien con permiso.
                       </p>
                     ) : null}
                   </div>
@@ -192,7 +198,7 @@ export function ColaPendientes({ usuario }: { usuario: { id: number; rol: Rol } 
                   >
                     Respaldo
                   </Boton>
-                  {esAdmin ? (
+                  {usuario.descarta ? (
                     <Boton
                       tamano="sm"
                       variante="peligro"

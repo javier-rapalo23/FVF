@@ -1,6 +1,7 @@
 import { Prisma, type Canal, type MetodoPago } from "@prisma/client";
 
-import type { UsuarioActivo } from "@/lib/acceso";
+import { aUsuarioActivo, leerUsuarioVigente, type UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import { formatoMoneda } from "@/lib/formato";
 import { prisma } from "@/lib/prisma";
 
@@ -204,8 +205,8 @@ function esClaveDuplicada(error: unknown): boolean {
 
 /**
  * Quién vendió. En una venta online, el usuario de la sesión. En una offline,
- * `usuarioIdOrigen`: si sincroniza otra persona, solo se acepta cuando es
- * administrador; un empleado no puede registrar ventas a nombre de otro.
+ * `usuarioIdOrigen`: si sincroniza otra persona, solo se acepta con el permiso
+ * `ventas.sincronizar_ajenas`; sin él nadie registra ventas a nombre de otro.
  */
 async function resolverVendedor(
   usuario: UsuarioActivo,
@@ -214,22 +215,19 @@ async function resolverVendedor(
 ): Promise<UsuarioActivo> {
   if (!payload.origenOffline || payload.usuarioIdOrigen === usuario.id) return usuario;
 
-  if (usuario.rol !== "ADMINISTRADOR") {
+  if (!tiene(usuario, "ventas.sincronizar_ajenas")) {
     throw new ErrorVenta(
       "SIN_PERMISO",
       403,
-      "Esta venta la cobró otro vendedor: la tiene que sincronizar él o un administrador.",
+      "Esta venta la cobró otro vendedor: la tiene que sincronizar él o alguien con permiso.",
     );
   }
 
-  const origen = await prisma.usuario.findUnique({
-    where: { id: payload.usuarioIdOrigen },
-    select: { id: true, nombre: true, rol: true, sucursalId: true, activo: true },
-  });
+  const origen = await leerUsuarioVigente(payload.usuarioIdOrigen ?? 0);
   if (!origen) invalido("El vendedor de la venta ya no existe.");
   if (!origen.activo) observaciones.push(`El vendedor ${origen.nombre} está desactivado.`);
 
-  return { id: origen.id, nombre: origen.nombre, rol: origen.rol, sucursalId: origen.sucursalId };
+  return aUsuarioActivo(origen);
 }
 
 /**
@@ -262,6 +260,10 @@ export async function registrarVenta(
   /** Dato que no existe: online es 422, offline 400 (la venta queda en ERROR en la cola). */
   const httpInexistente = offline ? 400 : 422;
 
+  if (!tiene(usuario, "caja.vender")) {
+    throw new ErrorVenta("SIN_PERMISO", 403, "Tu usuario no tiene permiso para cobrar en caja.");
+  }
+
   // 1. Vendedor (en offline puede no ser el de la sesión).
   const vendedor = await resolverVendedor(usuario, payload, observaciones);
 
@@ -269,10 +271,10 @@ export async function registrarVenta(
   const previa = await ventaPorClave(payload.claveIdempotencia);
   if (previa) return previa;
 
-  // 4. Sucursal del vendedor. Solo un administrador sin sucursal puede elegirla.
+  // 4. Sucursal del vendedor. Solo puede elegirla quien no tiene una y ve todas.
   const sucursal = await resolverSucursal(
     vendedor,
-    vendedor.rol === "ADMINISTRADOR" ? payload.sucursalId : null,
+    tiene(vendedor, "alcance.todas_sucursales") ? payload.sucursalId : null,
   );
 
   // 5. Productos, cantidades según unidad y reglas de cliente.
@@ -457,7 +459,7 @@ export async function registrarVenta(
                 `(saldo previo ${formatoMoneda(saldo)}, límite ${formatoMoneda(cliente.limiteCredito)}).`,
             );
           } else {
-            const puedeConfirmar = usuario.rol === "ADMINISTRADOR";
+            const puedeConfirmar = tiene(usuario, "ventas.exceder_credito");
             if (!(puedeConfirmar && payload.confirmarExcesoCredito)) {
               const datos: DatosExcesoCredito = {
                 saldo: textoMonto(saldo),

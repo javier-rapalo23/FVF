@@ -15,7 +15,7 @@ import { anularCompraAccion } from "../actions";
 
 type Negativo = { nombre: string; stock: string; unidadVenta: UnidadVenta };
 
-/** Anulación de la compra completa. Solo se renderiza para el administrador. */
+/** Anulación de la compra completa. Solo se renderiza con `compras.anular`. */
 export function AnularCompra({ compraId, esCredito }: { compraId: number; esCredito: boolean }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);

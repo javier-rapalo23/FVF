@@ -1,6 +1,5 @@
 "use client";
 
-import type { Rol } from "@prisma/client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -16,13 +15,21 @@ const CLAVE_PRECALENTADO = "ferrera:sw:precalentado";
  * Indicador permanente de conexión y ventas pendientes. Además es quien
  * arranca, para toda la app, el service worker y la sincronización de la cola.
  */
-export function EstadoConexion({ usuario }: { usuario: { id: number; rol: Rol } }) {
+export function EstadoConexion({
+  usuario,
+}: {
+  /** `sincronizaAjenas`: permiso `ventas.sincronizar_ajenas`. */
+  usuario: { id: number; sincronizaAjenas: boolean };
+}) {
   const [enLinea, setEnLinea] = useState(true);
   const [pendientes, setPendientes] = useState(0);
   const [sesionVencida, setSesionVencida] = useState(false);
 
   // Motor de sincronización.
-  useEffect(() => iniciarMotor({ usuarioId: usuario.id, rol: usuario.rol }), [usuario.id, usuario.rol]);
+  useEffect(
+    () => iniciarMotor({ usuarioId: usuario.id, sincronizaAjenas: usuario.sincronizaAjenas }),
+    [usuario.id, usuario.sincronizaAjenas],
+  );
 
   // Estado de red y cola.
   useEffect(() => {

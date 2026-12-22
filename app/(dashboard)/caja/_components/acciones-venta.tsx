@@ -51,7 +51,7 @@ export function BotonImprimir({
 }
 
 /**
- * Anulación de la venta completa. Solo se renderiza para el administrador.
+ * Anulación de la venta completa. Solo se renderiza con `ventas.anular`.
  * Con `factura`, anula también el documento fiscal (conserva su número) y
  * pide dónde quedó la copia física (FIS-ANU-02).
  */

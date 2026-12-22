@@ -1,6 +1,7 @@
 import { Prisma, type CondicionPago } from "@prisma/client";
 
 import type { UsuarioActivo } from "@/lib/acceso";
+import { tiene } from "@/lib/permisos";
 import {
   calcularSubtotal,
   calcularTotal,
@@ -241,8 +242,8 @@ export async function registrarCompra(
   usuario: UsuarioActivo,
   crudo: unknown,
 ): Promise<ResultadoRegistroCompra> {
-  if (usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorCompra("SIN_PERMISO", "Solo el administrador puede registrar compras.");
+  if (!tiene(usuario, "compras.registrar")) {
+    throw new ErrorCompra("SIN_PERMISO", "Tu usuario no tiene permiso para registrar compras.");
   }
 
   const payload = validarPayloadCompra(crudo);

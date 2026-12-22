@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Etiqueta } from "@/components/ui/etiqueta";
@@ -8,6 +8,7 @@ import { Tarjeta, Volver } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
 import { formatoFechaHora } from "@/lib/fecha";
 import { cantidad, fecha, formatoMoneda } from "@/lib/formato";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 
 import { AnularCompra } from "../_components/anular-compra";
@@ -22,6 +23,9 @@ export default async function DetalleCompraPage({
   const { id } = await params;
   const compraId = /^\d{1,9}$/.test(id) ? Number(id) : null;
   if (!compraId) notFound();
+
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
 
   const compra = await prisma.compra.findUnique({
     where: { id: compraId },
@@ -93,7 +97,7 @@ export default async function DetalleCompraPage({
             <Etiqueta tono="exito">Vigente</Etiqueta>
           )}
         </div>
-        {compra.anulada ? null : (
+        {compra.anulada || !tiene(usuario, "compras.anular") ? null : (
           <AnularCompra compraId={compra.id} esCredito={compra.condicionPago === "CREDITO"} />
         )}
       </div>

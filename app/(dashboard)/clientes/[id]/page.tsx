@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
@@ -9,6 +9,7 @@ import { AvisoGuardado, Dato, EncabezadoPagina, Tarjeta, Volver } from "@/compon
 import { estadoCuentaCliente } from "@/lib/cuentas/estado-cuenta";
 import { formatoMoneda, formatoRtn } from "@/lib/formato";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { prisma } from "@/lib/prisma";
 import { saldoDeCliente } from "@/lib/ventas/saldo";
 
@@ -28,6 +29,9 @@ export default async function ClientePage({
   const { guardado } = await leerParametros(searchParams);
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
+
+  const usuario = await requerirUsuarioActivo();
+  if (!usuario) redirect("/api/sesion/cerrar");
 
   const cliente = await prisma.cliente.findUnique({ where: { id } });
   if (!cliente) notFound();
@@ -51,10 +55,12 @@ export default async function ClientePage({
           </>
         }
         acciones={
-          <Link href={`/clientes/${cliente.id}/editar`} className={clasesBoton("secundario")}>
-            <Icono nombre="editar" tamano={16} />
-            Editar
-          </Link>
+          tiene(usuario, "clientes.editar") ? (
+            <Link href={`/clientes/${cliente.id}/editar`} className={clasesBoton("secundario")}>
+              <Icono nombre="editar" tamano={16} />
+              Editar
+            </Link>
+          ) : null
         }
       />
 
@@ -124,7 +130,7 @@ export default async function ClientePage({
                 ? "Habilitado, sin tope"
                 : `Habilitado, hasta ${formatoMoneda(cliente.limiteCredito.toString())}`}
           </Dato>
-          {saldo.gt(0) ? (
+          {saldo.gt(0) && tiene(usuario, "cuentas.abonar") ? (
             <Link
               href={`/caja/abonos/nuevo?cliente=${cliente.id}`}
               className={clasesBoton("primario", "sm")}
@@ -144,8 +150,8 @@ export default async function ClientePage({
           filas={movimientos}
           cuenta="cliente"
           cuentaId={cliente.id}
-          // Ruta solo de administrador (lib/permissions.ts); la acción lo vuelve a validar.
-          puedeAnular
+          // La acción lo vuelve a validar, también la sucursal del abono.
+          puedeAnular={tiene(usuario, "cuentas.anular_abono")}
         />
       </div>
     </section>

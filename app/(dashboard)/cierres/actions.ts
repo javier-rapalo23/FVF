@@ -12,9 +12,9 @@ import {
 } from "@/lib/cierres/tipos";
 
 /*
- * Server actions del cierre de caja. Cerrar pueden ambos roles (cada uno en
- * su sucursal); revisar, solo el administrador. Cada acción vuelve a
- * confirmar el usuario contra la base.
+ * Server actions del cierre de caja. Cerrar exige `cierres.registrar` (en su
+ * sucursal); revisar, `cierres.revisar`. Cada acción vuelve a confirmar el
+ * usuario contra la base, y `lib/cierres` valida el permiso.
  */
 
 async function usuarioActivo(): Promise<UsuarioActivo> {

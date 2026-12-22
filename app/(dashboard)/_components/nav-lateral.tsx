@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Icono } from "@/components/ui/icono";
-import type { GrupoModulo, Modulo } from "@/lib/permissions";
+import type { GrupoModulo, Modulo } from "@/lib/permisos";
 
 type Seccion = { grupo: GrupoModulo; modulos: readonly Modulo[] };
 

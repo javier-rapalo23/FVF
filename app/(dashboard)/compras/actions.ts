@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requerirUsuarioActivo, type UsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, type UsuarioActivo } from "@/lib/acceso";
+import type { Permiso } from "@/lib/permisos";
 import { anularCompra } from "@/lib/compras/anular";
 import { registrarCompra } from "@/lib/compras/registrar";
 import {
@@ -15,13 +16,13 @@ import { prisma } from "@/lib/prisma";
 /*
  * Server actions de compras. Como cualquier server action, se pueden invocar
  * desde cualquier pantalla con sesión: cada una vuelve a confirmar contra la
- * base que el usuario existe, está activo y es administrador.
+ * base que el usuario existe, está activo y tiene el permiso de la acción.
  */
 
-async function administrador(): Promise<UsuarioActivo> {
+async function conPermiso(permiso: Permiso): Promise<UsuarioActivo> {
   const usuario = await requerirUsuarioActivo();
-  if (!usuario || usuario.rol !== "ADMINISTRADOR") {
-    throw new ErrorCompra("SIN_PERMISO", "Acción reservada al administrador.");
+  if (!usuario || !tiene(usuario, permiso)) {
+    throw new ErrorCompra("SIN_PERMISO", "Tu usuario no tiene permiso para esta acción.");
   }
   return usuario;
 }
@@ -35,7 +36,7 @@ function revalidarAfectadas(compraId?: number) {
 
 export async function registrarCompraAccion(payload: unknown): Promise<ResultadoRegistroCompra> {
   try {
-    const usuario = await administrador();
+    const usuario = await conPermiso("compras.registrar");
     const resultado = await registrarCompra(usuario, payload);
     if (resultado.ok) revalidarAfectadas(resultado.compraId);
     return resultado;
@@ -50,7 +51,7 @@ export async function anularCompraAccion(
   motivo: string,
 ): Promise<ResultadoAnulacionCompra> {
   try {
-    const usuario = await administrador();
+    const usuario = await conPermiso("compras.anular");
     if (!Number.isInteger(compraId) || compraId <= 0) {
       throw new ErrorCompra("COMPRA_NO_ENCONTRADA", "La compra no existe.");
     }
@@ -72,7 +73,7 @@ export async function buscarFacturaRepetida(
   proveedorId: number,
   numeroFactura: string,
 ): Promise<{ id: number; fecha: string }[]> {
-  await administrador();
+  await conPermiso("compras.registrar");
   const numero = numeroFactura.trim();
   if (!Number.isInteger(proveedorId) || proveedorId <= 0 || !numero) return [];
 

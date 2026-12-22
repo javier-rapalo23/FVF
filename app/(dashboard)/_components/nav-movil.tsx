@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Icono } from "@/components/ui/icono";
-import type { Modulo } from "@/lib/permissions";
+import type { Modulo } from "@/lib/permisos";
 
 /**
  * Navegación para pantallas chicas, donde la barra lateral no entra.

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { Etiqueta } from "@/components/ui/etiqueta";
 import { Tarjeta, Volver } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene, veSucursal } from "@/lib/acceso";
 import { aDecimal } from "@/lib/calculos";
 import { DENOMINACIONES } from "@/lib/config";
 import { formatoFechaHora, formatoHora } from "@/lib/fecha";
@@ -33,7 +33,6 @@ export default async function DetalleCierrePage({
 
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
 
   const cierre = await prisma.cierreCaja.findUnique({
     where: { id: cierreId },
@@ -91,8 +90,8 @@ export default async function DetalleCierrePage({
       _count: { select: { ventas: true } },
     },
   });
-  // El empleado solo ve los cierres de su sucursal.
-  if (!cierre || (!esAdmin && cierre.sucursalId !== usuario.sucursalId)) notFound();
+  // Sin alcance a todas las sucursales, solo los cierres de la suya.
+  if (!cierre || !veSucursal(usuario, cierre.sucursalId)) notFound();
 
   // Un abono o pago anulado antes de este cierre se asignó pero no contó; uno
   // anulado después sí contó, y el cierre no cambia.
@@ -137,7 +136,9 @@ export default async function DetalleCierrePage({
             <Etiqueta>Sin revisar</Etiqueta>
           )}
         </div>
-        {esAdmin && !cierre.revisadoPorId ? <RevisarCierre cierreId={cierre.id} /> : null}
+        {tiene(usuario, "cierres.revisar") && !cierre.revisadoPorId ? (
+          <RevisarCierre cierreId={cierre.id} />
+        ) : null}
       </div>
 
       {cierre.revisadoPor && cierre.revisadoEn ? (
@@ -383,7 +384,7 @@ export default async function DetalleCierrePage({
                         {formatoHora(p.fecha)}
                       </Celda>
                       <Celda>
-                        {esAdmin ? (
+                        {tiene(usuario, "proveedores.ver") ? (
                           <Link
                             href={`/proveedores/${p.proveedor.id}`}
                             className="underline-offset-2 hover:underline"

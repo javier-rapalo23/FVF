@@ -7,11 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum Rol {
-  ADMINISTRADOR
-  EMPLEADO_CAJA
-}
-
 enum TipoCliente {
   MINORISTA
   MAYORISTA
@@ -206,16 +201,35 @@ model Stock {
   @@unique([productoId, sucursalId])
 }
 
+/// Rol configurable: un conjunto de permisos del catálogo de `lib/permisos.ts`.
+model Rol {
+  id            Int      @id @default(autoincrement())
+  nombre        String   @unique
+  descripcion   String?
+  /// Claves del catálogo. Las que el catálogo ya no conoce se ignoran.
+  permisos      String[]
+  /// Administrador: todos los permisos siempre, aunque `permisos` esté vacío. No se edita ni se borra.
+  esSistema     Boolean  @default(false)
+  /// Sube con cada cambio: las sesiones abiertas con el rol se refrescan.
+  version       Int      @default(1)
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  usuarios Usuario[]
+}
+
 model Usuario {
-  id           Int       @id @default(autoincrement())
-  nombre       String
-  email        String    @unique
-  passwordHash String
-  rol          Rol
-  sucursalId   Int?
-  sucursal     Sucursal? @relation(fields: [sucursalId], references: [id])
-  activo       Boolean   @default(true)
-  creadoEn     DateTime  @default(now())
+  id             Int       @id @default(autoincrement())
+  nombre         String
+  email          String    @unique
+  passwordHash   String
+  rolId          Int
+  rol            Rol       @relation(fields: [rolId], references: [id])
+  sucursalId     Int?
+  sucursal       Sucursal? @relation(fields: [sucursalId], references: [id])
+  activo         Boolean   @default(true)
+  creadoEn       DateTime  @default(now())
+  ultimoAccesoEn DateTime?
 
   ventas      Venta[]
   compras     Compra[]
@@ -612,8 +626,6 @@ model ConfiguracionFiscal {
   /// Último encendido: las ventas anteriores no cuentan como pendientes de emitir.
   activadaEn              DateTime?
   modoEmision             ModoEmision         @default(AUTOMATICA)
-  /// El empleado de caja puede emitir (permiso `fiscal_emitir`). El administrador siempre puede.
-  cajeroPuedeEmitir       Boolean             @default(true)
   clasificacionPorOmision ClasificacionFiscal @default(EXENTO)
   // Datos del emisor que se imprimen en la factura.
   razonSocial             String?

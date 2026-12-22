@@ -6,9 +6,11 @@ import { clasesBoton } from "@/components/ui/boton";
 import { Etiqueta } from "@/components/ui/etiqueta";
 import { BarraFiltros } from "@/components/ui/filtros";
 import { Icono } from "@/components/ui/icono";
-import { AvisoGuardado, EncabezadoPagina, EstadoVacio } from "@/components/ui/pagina";
+import { AvisoGuardado, EncabezadoPagina, EstadoVacio, Pestanas } from "@/components/ui/pagina";
 import { Celda, Fila, Tabla } from "@/components/ui/tabla";
 import { auth } from "@/lib/auth";
+import { diaDelNegocio, formatoHora } from "@/lib/fecha";
+import { fecha } from "@/lib/formato";
 import {
   filtroActivo,
   leerParametros,
@@ -17,14 +19,25 @@ import {
 } from "@/lib/listados";
 import { prisma } from "@/lib/prisma";
 
+import { PESTANAS_USUARIOS } from "./_components/pestanas";
+
 export const metadata: Metadata = {
   title: "Usuarios | Inversiones Ferrera",
 };
 
-const NOMBRE_ROL = {
-  ADMINISTRADOR: "Administrador",
-  EMPLEADO_CAJA: "Empleado de caja",
-} as const;
+const MS_DIA = 86_400_000;
+
+/** "Hoy 14:05", "Ayer", "Hace 3 días" o la fecha, según el día del negocio. */
+function ultimoAcceso(instante: Date | null): string {
+  if (!instante) return "Nunca";
+  const dias = Math.round(
+    (Date.parse(diaDelNegocio()) - Date.parse(diaDelNegocio(instante))) / MS_DIA,
+  );
+  if (dias <= 0) return `Hoy ${formatoHora(instante)}`;
+  if (dias === 1) return "Ayer";
+  if (dias < 30) return `Hace ${dias} días`;
+  return fecha(instante);
+}
 
 export default async function UsuariosPage({
   searchParams,
@@ -41,20 +54,25 @@ export default async function UsuariosPage({
       { email: { contains: q, mode: "insensitive" } },
     ];
   }
-  if (rol === "ADMINISTRADOR" || rol === "EMPLEADO_CAJA") where.rol = rol;
+  if (/^\d{1,9}$/.test(rol)) where.rolId = Number(rol);
 
-  const [usuarios, sesion] = await Promise.all([
+  const [usuarios, roles, sesion] = await Promise.all([
     prisma.usuario.findMany({
       where,
       select: {
         id: true,
         nombre: true,
         email: true,
-        rol: true,
         activo: true,
+        ultimoAccesoEn: true,
+        rol: { select: { nombre: true, esSistema: true } },
         sucursal: { select: { nombre: true } },
       },
       orderBy: [{ activo: "desc" }, { nombre: "asc" }],
+    }),
+    prisma.rol.findMany({
+      select: { id: true, nombre: true },
+      orderBy: [{ esSistema: "desc" }, { nombre: "asc" }],
     }),
     auth(),
   ]);
@@ -63,7 +81,7 @@ export default async function UsuariosPage({
     <section>
       <EncabezadoPagina
         titulo="Usuarios"
-        descripcion="Quién puede entrar al sistema, con qué rol y en qué sucursal."
+        descripcion="Quién puede entrar al sistema, con qué rol y en qué sucursal. Lo que puede hacer cada uno lo define su rol."
         acciones={
           <Link href="/usuarios/nuevo" className={clasesBoton("primario")}>
             <Icono nombre="mas" tamano={16} />
@@ -71,6 +89,7 @@ export default async function UsuariosPage({
           </Link>
         }
       />
+      <Pestanas items={PESTANAS_USUARIOS} activa="/usuarios" />
 
       <AvisoGuardado nombre={parametros.guardado} />
 
@@ -83,8 +102,7 @@ export default async function UsuariosPage({
             etiqueta: "Rol",
             opciones: [
               { valor: "", label: "Todos los roles" },
-              { valor: "ADMINISTRADOR", label: "Administradores" },
-              { valor: "EMPLEADO_CAJA", label: "Empleados de caja" },
+              ...roles.map((r) => ({ valor: String(r.id), label: r.nombre })),
             ],
           },
           { nombre: "estado", etiqueta: "Estado", opciones: OPCIONES_ESTADO },
@@ -101,6 +119,7 @@ export default async function UsuariosPage({
             { label: "Usuario" },
             { label: "Rol" },
             { label: "Sucursal", ocultaMovil: true },
+            { label: "Último acceso", ocultaMovil: true },
           ]}
         >
           {usuarios.map((usuario) => (
@@ -123,12 +142,15 @@ export default async function UsuariosPage({
                 </span>
               </Celda>
               <Celda>
-                <Etiqueta tono={usuario.rol === "ADMINISTRADOR" ? "exito" : "neutro"}>
-                  {NOMBRE_ROL[usuario.rol]}
+                <Etiqueta tono={usuario.rol.esSistema ? "exito" : "neutro"}>
+                  {usuario.rol.nombre}
                 </Etiqueta>
               </Celda>
               <Celda ocultaMovil className="text-tinta-media">
                 {usuario.sucursal?.nombre ?? "—"}
+              </Celda>
+              <Celda ocultaMovil className="cifras whitespace-nowrap text-tinta-media">
+                {ultimoAcceso(usuario.ultimoAccesoEn)}
               </Celda>
             </Fila>
           ))}

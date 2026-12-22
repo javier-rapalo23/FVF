@@ -18,7 +18,7 @@ import { EtiquetaEstadoFijo, enlaceRegistrarFijo } from "./_components/estado-fi
 
 export const metadata: Metadata = { title: "Gastos fijos | Inversiones Ferrera" };
 
-/** Solo administrador: la ruta tiene su propio permiso en `lib/permissions.ts`. */
+/** Exige `gastos.gestionar`: la ruta tiene su propia regla en `lib/permisos.ts`. */
 export default async function GastosFijosPage({ searchParams }: { searchParams: ParametrosBusqueda }) {
   const { guardado } = await leerParametros(searchParams);
   const mes = mesDelNegocio();

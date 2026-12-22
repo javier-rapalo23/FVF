@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { EncabezadoPagina, EstadoVacio, Volver } from "@/components/ui/pagina";
-import { requerirUsuarioActivo } from "@/lib/acceso";
+import { requerirUsuarioActivo, tiene } from "@/lib/acceso";
 import { textoMonto } from "@/lib/calculos";
 import { leerParametros, type ParametrosBusqueda } from "@/lib/listados";
 import { prisma } from "@/lib/prisma";
@@ -17,12 +17,12 @@ export const metadata: Metadata = { title: "Abono de cliente | Inversiones Ferre
 export default async function NuevoAbonoPage({ searchParams }: { searchParams: ParametrosBusqueda }) {
   const usuario = await requerirUsuarioActivo();
   if (!usuario) redirect("/api/sesion/cerrar");
-  const esAdmin = usuario.rol === "ADMINISTRADOR";
   const parametros = await leerParametros(searchParams);
   const clientePedido = /^\d{1,9}$/.test(parametros.cliente ?? "") ? Number(parametros.cliente) : null;
 
-  // El administrador llega desde la ficha del cliente; el empleado, desde la caja.
-  const volverA = esAdmin && clientePedido ? `/clientes/${clientePedido}` : "/caja";
+  // Quien ve clientes llega desde la ficha del cliente; el cajero, desde la caja.
+  const volverA =
+    tiene(usuario, "clientes.ver") && clientePedido ? `/clientes/${clientePedido}` : "/caja";
   const encabezado = (
     <>
       <Volver href={volverA}>{volverA === "/caja" ? "Caja" : "Cliente"}</Volver>
@@ -33,7 +33,7 @@ export default async function NuevoAbonoPage({ searchParams }: { searchParams: P
     </>
   );
 
-  if (!esAdmin && usuario.sucursalId === null) {
+  if (!tiene(usuario, "alcance.todas_sucursales") && usuario.sucursalId === null) {
     return (
       <section>
         {encabezado}

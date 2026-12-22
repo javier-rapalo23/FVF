@@ -4,7 +4,7 @@ import type { TipoCliente } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { exigirAdministrador } from "@/lib/acceso";
+import { exigirPermiso } from "@/lib/acceso";
 import { esRelacionInvalida, leerFormulario, type EstadoFormulario } from "@/lib/formulario";
 import { prisma } from "@/lib/prisma";
 
@@ -16,7 +16,7 @@ export async function guardarCliente(
   _previo: EstadoFormulario,
   datos: FormData,
 ): Promise<EstadoFormulario> {
-  await exigirAdministrador();
+  await exigirPermiso("clientes.editar");
 
   const f = leerFormulario(datos);
   const cliente = {

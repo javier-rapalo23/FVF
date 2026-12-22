@@ -58,10 +58,13 @@ export function FilaCategoria({
   id,
   nombre,
   productos,
+  edita = true,
 }: {
   id: number;
   nombre: string;
   productos: number;
+  /** Permiso `productos.editar`: sin él la fila es de consulta. */
+  edita?: boolean;
 }) {
   const [editando, setEditando] = useState(false);
   const [estado, alEnviar, guardando] = useFormulario(
@@ -130,6 +133,7 @@ export function FilaCategoria({
         )}
       </Celda>
 
+      {edita ? (
       <Celda derecha>
         {editando ? null : (
           <span className="inline-flex gap-1">
@@ -153,6 +157,7 @@ export function FilaCategoria({
           </span>
         )}
       </Celda>
+      ) : null}
     </Fila>
   );
 }
